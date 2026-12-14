@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/app.css" rel="stylesheet"><title>Panel de administración</title></head>
+<body><nav class="navbar navbar-expand bg-white shadow-sm px-3 mb-4"><a class="navbar-brand fw-bold text-success" href="/">⚽ Canchas UBP</a><ul class="navbar-nav ms-auto" id="nav-links"></ul></nav>
+<div class="container-fluid px-4">
+  <div class="row g-3 align-items-end mb-3">
+    <div class="col-auto"><label class="form-label fw-semibold" for="fecha">Fecha</label><input type="date" id="fecha" class="form-control"></div>
+    <div class="col-auto"><div class="small"><span class="badge bg-success">Libre</span> <span class="badge bg-danger">Reservado</span> <span class="badge" style="background:#fd7e14">Pendiente de pago</span></div></div>
+    <div class="col-auto ms-auto fs-5">Total del día: <strong class="text-success" id="total-general">-</strong></div>
+  </div>
+  <div id="alerta" class="alert alert-danger d-none"></div>
+  <div class="row g-4">
+    <div class="col-xl-9"><div class="card"><div class="card-body grilla-wrap"><table class="grilla" id="grilla"></table></div></div></div>
+    <div class="col-xl-3"><div class="card"><div class="card-body">
+      <h6>Precios por tipo de cancha</h6>
+      <p class="small text-muted">Aplica a reservas nuevas; las existentes conservan su precio.</p>
+      <form id="f-precios" class="vstack gap-2"></form>
+      <div id="ok-precios" class="small text-success mt-2"></div>
+    </div></div></div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/admin.js"></script></body></html>
