@@ -3,6 +3,8 @@ const { db } = require('./db');
 const { HttpError } = require('./util');
 
 const SECRET = process.env.JWT_SECRET || 'dev-secret-cambiar';
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production')
+  throw new Error('JWT_SECRET es obligatorio en producción.');
 if (!process.env.JWT_SECRET) console.warn('[aviso] JWT_SECRET no definido: usando secreto de desarrollo.');
 
 const COOKIE = 'sesion';
