@@ -26,20 +26,18 @@
   <div id="alerta" class="alert alert-danger d-none" role="alert"></div>
 
   <section class="kpis" aria-label="Resumen del día">
-    <div class="kpi caja"><span>Total en caja del día</span><strong id="total-general">–</strong><small>Señas 20% + pagos del 100%</small></div>
+    <button type="button" class="kpi caja kpi-click" id="kpi-caja" aria-haspopup="dialog" title="Ver desglose del día">
+      <span>Total en caja del día</span><strong id="total-general">–</strong><i class="kpi-chev" aria-hidden="true">›</i>
+    </button>
     <div class="kpi"><span>Reservas</span><strong id="k-res">–</strong></div>
-    <div class="kpi"><span>Señadas (20%)</span><strong id="k-senia" style="color:#ffb020">–</strong></div>
-    <div class="kpi"><span>Pagadas (100%)</span><strong id="k-total" style="color:#ff6b7d">–</strong></div>
-    <div class="kpi"><span>Saldo por cobrar</span><strong id="k-saldo">–</strong></div>
   </section>
 
   <div class="adm-grid">
     <section class="adm-card" aria-label="Grilla diaria">
       <div class="leyenda-g" aria-label="Leyenda de colores">
         <span><i class="sw libre"></i>Libre</span>
-        <span><i class="sw senia"></i>Señado 20% (saldo pendiente)</span>
-        <span><i class="sw total"></i>Pagado 100%</span>
-        <span><i class="sw pend"></i>Esperando seña</span>
+        <span><i class="sw senia"></i>Señado</span>
+        <span><i class="sw total"></i>Pagado</span>
       </div>
       <div class="g-scroll"><table class="g" id="grilla"></table></div>
     </section>
@@ -54,6 +52,16 @@
 </main>
 
 <div id="tip" role="tooltip"></div>
+
+<!-- Desglose de caja -->
+<dialog id="dlg-caja" class="tw-dialog" aria-labelledby="caja-titulo">
+  <div class="tw-dialog-body">
+    <h2 id="caja-titulo" style="margin-top:0">Desglose del día</h2>
+    <p id="caja-fecha" class="mb-3"></p>
+    <div class="desglose" id="caja-det"></div>
+    <button type="button" class="btn-tw mt-3" id="caja-cerrar" autofocus>Cerrar</button>
+  </div>
+</dialog>
 
 <!-- Ficha de la reserva -->
 <dialog id="dlg-ficha" class="tw-dialog ficha" aria-labelledby="ficha-titulo">

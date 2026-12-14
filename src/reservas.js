@@ -176,8 +176,8 @@ function registrarPreferencia(idReserva, concepto, monto, mpPreferenceId) {
  */
 const cobrado = (r) => r.total_cobrado;
 
-/** Estado de pago para el panel: 'pendiente' (sin seña), 'senia' (20%) o 'total' (100%). */
-const estadoPago = (r) => (r.pagado_total ? 'total' : r.senia_abonada > 0 ? 'senia' : 'pendiente');
+/** Estado de pago para el panel (solo reservas confirmadas): 'senia' (20%) o 'total' (100%). */
+const estadoPago = (r) => (r.pagado_total ? 'total' : 'senia');
 
 function grilla(fecha) {
   if (!fechaValida(fecha)) throw new HttpError(400, 'Fecha inválida');
@@ -185,7 +185,7 @@ function grilla(fecha) {
   const canchas = db.prepare(`SELECT id, codigo, tipo FROM canchas
     ORDER BY CASE tipo WHEN 'F5' THEN 1 WHEN 'F7' THEN 2 ELSE 3 END, letra`).all();
   const horarios = db.prepare('SELECT id, hora_inicio, hora_fin FROM horarios ORDER BY hora_inicio').all();
-  const reservas = db.prepare(SELECT_RESERVA + ` WHERE r.fecha = ? AND r.estado != 'cancelada'`).all(fecha).map(conPago);
+  const reservas = db.prepare(SELECT_RESERVA + ` WHERE r.fecha = ? AND r.estado = 'confirmada'`).all(fecha).map(conPago);
   const porCelda = new Map(reservas.map((r) => [`${r.cancha}|${r.hora_inicio}`, r]));
   const celdas = {};
   const totales = Object.fromEntries(canchas.map((c) => [c.codigo, 0]));

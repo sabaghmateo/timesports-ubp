@@ -22,7 +22,8 @@ app.use('/api/pagos', require('./routes/pagos'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'No encontrado' }));
 
-app.use(express.static(path.join(__dirname, '..', 'public')));
+// no-cache: el navegador revalida siempre, así no queda un JS viejo hablando con una API nueva.
+app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {

@@ -1,11 +1,15 @@
 const $ = (i) => document.getElementById(i);
 const alerta = (m) => { $('alerta').textContent = m || ''; $('alerta').classList.toggle('d-none', !m); };
 const NOMBRE_TIPO = { F5: 'Fútbol 5', F7: 'Fútbol 7', F9: 'Fútbol 9' };
-const PAGO = { senia: 'Señado 20%', total: 'Pagado total', pendiente: 'Esperando seña' };
+const PAGO = { senia: 'Señado', total: 'Pagado' };
 let datos = null;
 
 const dia = (f, n) => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
-const clase = (r) => (r.estado_pago === 'total' ? 'total' : r.estado_pago === 'senia' ? 'senia' : 'pend');
+// Lecturas defensivas: nunca se imprime "undefined" aunque falte algún campo.
+const montoTotal = (r) => Number(r.monto_total ?? r.precio ?? 0);   // precio histórico guardado en la reserva
+const cobradoDe = (r) => Number(r.cobrado ?? r.senia_abonada ?? 0);
+const estadoDe = (r) => (r.estado_pago === 'total' || r.pagado_total ? 'total' : 'senia');
+const clase = estadoDe;
 
 async function cargarGrilla() {
   alerta('');
@@ -21,8 +25,8 @@ async function cargarGrilla() {
         const r = g.celdas[`${c.codigo}|${hr.hora_inicio}`];
         if (!r) { h += `<td class="cel libre${pasado}${sep}" aria-label="${c.codigo} ${hr.hora_inicio} libre"></td>`; return; }
         h += `<td class="cel res ${clase(r)}${pasado}${sep}" tabindex="0" role="button" data-id="${r.id}" data-k="${c.codigo}|${hr.hora_inicio}"
-              aria-label="${esc(c.codigo + ' ' + hr.hora_inicio + ' ' + r.cliente + ', ' + PAGO[r.estado_pago])}">
-              <span>${esc(r.apellido)}</span><small>${r.estado_pago === 'total' ? '100%' : r.estado_pago === 'senia' ? '20%' : '…'}</small></td>`;
+              aria-label="${esc(c.codigo + ' ' + hr.hora_inicio + ' ' + r.cliente + ', ' + PAGO[estadoDe(r)])}">
+              <span>${esc(r.apellido)}</span><small>${estadoDe(r) === 'total' ? '100%' : '20%'}</small></td>`;
       });
       h += '</tr>';
     }
@@ -33,10 +37,8 @@ async function cargarGrilla() {
     const rs = Object.values(g.celdas).filter(Boolean);
     $('total-general').textContent = money(g.total_general);
     $('k-res').textContent = rs.length;
-    $('k-senia').textContent = rs.filter((r) => r.estado_pago === 'senia').length;
-    $('k-total').textContent = rs.filter((r) => r.estado_pago === 'total').length;
-    $('k-saldo').textContent = money(rs.reduce((a, r) => a + (r.monto_total - r.cobrado), 0));
 
+    $('kpi-caja').disabled = false;
     document.querySelectorAll('td.res').forEach((td) => {
       const r = g.celdas[td.dataset.k];
       td.addEventListener('mouseenter', (e) => mostrarTip(r, e));
@@ -54,7 +56,8 @@ async function cargarGrilla() {
 function mostrarTip(r, e) {
   const t = $('tip');
   t.innerHTML = `<b>${esc(r.nombre)} ${esc(r.apellido)}</b><div>✉ ${esc(r.email)}</div><div>☎ ${esc(r.telefono)}</div>
-    <div class="est ${clase(r)}">${PAGO[r.estado_pago]} · cobrado ${money(r.cobrado)}</div><div class="hint">Clic para ver la ficha</div>`;
+    <div class="est ${clase(r)}">${PAGO[estadoDe(r)]}</div>
+    <div>${money(montoTotal(r))} - cobrado ${money(cobradoDe(r))}</div><div class="hint">Clic para ver la ficha</div>`;
   t.classList.add('on'); moverTip(e);
 }
 function moverTip(e) {
@@ -66,6 +69,23 @@ function moverTip(e) {
 }
 const ocultarTip = () => $('tip').classList.remove('on');
 
+/* ---------- Desglose de caja (clic en "Total en caja del día") ---------- */
+const dlgCaja = $('dlg-caja');
+dlgCaja.addEventListener('click', (e) => { if (e.target === dlgCaja) dlgCaja.close(); });
+$('caja-cerrar').onclick = () => dlgCaja.close();
+$('kpi-caja').onclick = () => {
+  if (!datos) return;
+  const rs = Object.values(datos.celdas).filter(Boolean);
+  const grupo = (est) => { const l = rs.filter((r) => estadoDe(r) === est); return { n: l.length, caja: l.reduce((a, r) => a + cobradoDe(r), 0) }; };
+  const s = grupo('senia'), t = grupo('total');
+  $('caja-fecha').textContent = fechaLarga(datos.fecha);
+  $('caja-det').innerHTML = `
+    <div class="d-fila senia"><i class="sw senia"></i><span>Señadas</span><strong>${s.n}</strong><em>${money(s.caja)}</em></div>
+    <div class="d-fila total"><i class="sw total"></i><span>Pagadas al 100%</span><strong>${t.n}</strong><em>${money(t.caja)}</em></div>
+    <div class="d-fila suma"><span>Total en caja</span><strong>${s.n + t.n}</strong><em>${money(datos.total_general)}</em></div>`;
+  dlgCaja.showModal();
+};
+
 /* ---------- Ficha / modal ---------- */
 const dlg = $('dlg-ficha');
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
@@ -73,13 +93,13 @@ dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
 function dd(v, extra = '') { return v ? `<dd class="${extra}">${v}</dd>` : '<dd class="nada">No especificado</dd>'; }
 
 function abrirFicha(r) {
-  const pendiente = r.monto_total - r.cobrado;
-  const badgeCls = r.estado_pago === 'total' ? 'total' : r.estado_pago === 'senia' ? 'senia' : 'pendiente';
+  const total = montoTotal(r), cobrado = cobradoDe(r), pendiente = total - cobrado;
+  const est = estadoDe(r);
   $('ficha-body').innerHTML = `
     <div class="ficha-top">
       <div><h2 id="ficha-titulo">${esc(NOMBRE_TIPO[r.tipo] || r.tipo)} - ${esc(r.cancha)}</h2>
         <p>${esc(fechaLarga(r.fecha))} · ${esc(r.hora_inicio)} a ${esc(r.hora_fin)}</p></div>
-      <span class="badge-e ${badgeCls}">${PAGO[r.estado_pago]}</span>
+      <span class="badge-e ${est}">${PAGO[est]}</span>
     </div>
     <div class="ficha-sec"><h4>Cliente</h4><dl>
       <div><dt>Nombre</dt><dd>${esc(r.nombre)}</dd></div><div><dt>Apellido</dt><dd>${esc(r.apellido)}</dd></div>
@@ -89,8 +109,8 @@ function abrirFicha(r) {
       <div><dt>Nombre</dt>${dd(r.contacto_alt_nombre && esc(r.contacto_alt_nombre))}</div>
       <div><dt>Teléfono</dt>${dd(r.contacto_alt_telefono && `<a href="tel:${esc(r.contacto_alt_telefono)}">${esc(r.contacto_alt_telefono)}</a>`)}</div></dl></div>
     <div class="ficha-sec"><h4>Pagos</h4><dl>
-      <div><dt>Precio total</dt><dd>${money(r.monto_total)}</dd></div>
-      <div class="monto-ok"><dt>Monto abonado</dt><dd><strong>${money(r.cobrado)}</strong>${r.estado_pago === 'senia' ? ` (seña ${money(r.senia_abonada)})` : ''}</dd></div>
+      <div><dt>Precio total</dt><dd>${money(total)}</dd></div>
+      <div class="monto-ok"><dt>Monto abonado</dt><dd><strong>${money(cobrado)}</strong>${est === 'senia' ? ' (seña)' : ''}</dd></div>
       <div class="${pendiente > 0 ? 'monto-debe' : 'monto-ok'} full"><dt>Saldo pendiente</dt><dd><strong>${money(pendiente)}</strong></dd></div></dl></div>
     <div id="ficha-acc" class="ficha-acc">
       <button type="button" class="btn-tw-ghost" id="f-cerrar" autofocus>Cerrar</button>
@@ -104,7 +124,7 @@ function abrirFicha(r) {
 function confirmarCancelacion(r) {
   $('ficha-acc').insertAdjacentHTML('beforebegin',
     `<div class="aviso" role="alert">Vas a cancelar la reserva de <b>${esc(r.nombre)} ${esc(r.apellido)}</b>. El horario quedará libre.
-     Los pagos ya registrados (${money(r.cobrado)}) no se devuelven automáticamente.</div>`);
+     Los pagos ya registrados (${money(cobradoDe(r))}) no se devuelven automáticamente.</div>`);
   $('ficha-acc').innerHTML = `<button type="button" class="btn-tw" id="f-volver">Volver</button>
     <button type="button" class="btn-tw-ghost btn-tw-danger" id="f-si">Sí, cancelar y liberar horario</button>`;
   $('f-volver').onclick = () => abrirFicha(r);

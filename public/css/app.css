@@ -345,7 +345,6 @@ body.reserva-body .topbar { background:rgba(4,9,8,.55); backdrop-filter:blur(10p
 .sw.libre { background:rgba(34,224,122,.25); border:1px solid #22e07a; }
 .sw.senia { background:#ffb020; }
 .sw.total { background:#ef4458; }
-.sw.pend { background:repeating-linear-gradient(45deg,#ffb020 0 3px,transparent 3px 6px); border:1px solid #ffb020; }
 .g-scroll { overflow:auto; max-height:72vh; border-radius:1rem; }
 table.g { border-collapse:separate; border-spacing:4px; font-size:.8rem; margin:0 auto; }
 table.g th { position:sticky; top:0; z-index:2; background:#0b1612; color:rgba(255,255,255,.75); font-weight:700; text-align:center; padding:.45rem .3rem; border-radius:.5rem; letter-spacing:.05em; }
@@ -358,7 +357,6 @@ table.g th.hora { z-index:4; }
 .cel.res:hover, .cel.res:focus-visible { transform:scale(1.07); outline:none; position:relative; z-index:1; box-shadow:0 6px 20px rgba(0,0,0,.5); }
 .cel.senia { background:#ffb020; color:#2b1a00; }
 .cel.total { background:#ef4458; color:#fff; }
-.cel.pend { background:repeating-linear-gradient(45deg,rgba(255,176,32,.25) 0 5px,rgba(255,176,32,.08) 5px 10px); color:#ffd27a; border:1px dashed #ffb020; }
 .cel.res span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:70px; margin:0 auto; }
 .cel.res small { display:block; font-weight:600; opacity:.8; font-size:.68rem; }
 .cel.pasado { opacity:.5; }
@@ -369,7 +367,7 @@ table.g tfoot td.hora { color:#fff; }
 #tip b { display:block; font-size:.95rem; margin-bottom:.2rem; }
 #tip div { color:rgba(255,255,255,.78); word-break:break-all; }
 #tip .est { margin-top:.35rem; font-weight:700; }
-#tip .est.senia { color:#ffb020; } #tip .est.total { color:#ff6b7d; } #tip .est.pend { color:#ffd27a; }
+#tip .est.senia { color:#ffb020; } #tip .est.total { color:#ff6b7d; }
 #tip .hint { margin-top:.35rem; color:rgba(255,255,255,.4); font-size:.72rem; }
 /* ficha */
 .ficha { width:min(94vw,560px); }
@@ -398,3 +396,15 @@ table.g tfoot td.hora { color:#fff; }
 .ficha .badge-e.senia { color:#ffb020; background:rgba(255,176,32,.12); border-color:rgba(255,176,32,.55); }
 .ficha .badge-e.total { color:#fff; background:#ef4458; border-color:transparent; box-shadow:0 0 18px rgba(239,68,88,.45); }
 .ficha .badge-e.total::before { background:#fff; }
+
+/* Tarjeta de caja interactiva */
+.kpi-click { position:relative; text-align:left; font:inherit; color:inherit; cursor:pointer; transition:transform .15s, box-shadow .15s, border-color .15s; }
+.kpi-click:hover, .kpi-click:focus-visible { transform:translateY(-3px); border-color:#22e07a; box-shadow:0 14px 36px rgba(34,224,122,.22); outline:none; }
+.kpi-click:active { transform:translateY(-1px); }
+.kpi-chev { position:absolute; right:1rem; top:50%; transform:translateY(-50%); font-style:normal; font-size:1.8rem; line-height:1; color:rgba(34,224,122,.55); transition:.15s; }
+.kpi-click:hover .kpi-chev, .kpi-click:focus-visible .kpi-chev { color:#22e07a; right:.75rem; }
+.desglose { display:grid; gap:.5rem; text-align:left; }
+.d-fila { display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:.75rem; padding:.7rem .9rem; border-radius:.8rem; background:rgba(255,255,255,.05); }
+.d-fila.suma { grid-template-columns:1fr auto auto; background:rgba(34,224,122,.12); border:1px solid rgba(34,224,122,.45); font-weight:700; }
+.d-fila strong { min-width:2ch; text-align:right; font-size:1.2rem; }
+.d-fila em { font-style:normal; min-width:8ch; text-align:right; color:#22e07a; font-variant-numeric:tabular-nums; font-weight:700; }

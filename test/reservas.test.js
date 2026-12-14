@@ -244,3 +244,31 @@ test('panel: ficha completa de la reserva y caja = dinero realmente cobrado', as
   assert.equal(Object.values(g.totales).reduce((x, y) => x + y, 0), g.total_general);
   assert.ok(señada && otra);
 });
+
+test('panel: precio histórico intacto tras cambiar precios; solo estados señado/pagado en la grilla', async () => {
+  const { db } = require('../src/db');
+  const f = new Date(Date.now() + 50 * 864e5).toISOString().slice(0, 10);
+  const ck = (await call('POST', '/api/auth/login', { email: 'admin@test.local', password: 'Admin1234!' })).cookie;
+  const r = (await reservar(800, f, 'F9', 4)).body.reserva;
+
+  const antes = (await call('PUT', '/api/admin/precios', { F9: 99000 }, ck)).status;
+  assert.equal(antes, 200);
+  const celda = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body.celdas['9A|13:00'];
+  assert.equal(celda.monto_total, 45000);          // precio al que se reservó, no el nuevo
+  assert.equal(celda.precio, 45000);
+  assert.equal(celda.monto_senia, 9000);
+  assert.equal(celda.cobrado, 9000);
+  assert.equal(celda.estado_pago, 'senia');
+  const nueva = (await reservar(801, f, 'F9', 5)).body.reserva;
+  assert.equal(nueva.monto_total, 99000);          // la nueva sí toma el precio actualizado
+  await call('PUT', '/api/admin/precios', { F9: 45000 }, ck);
+
+  // Una reserva pendiente de pago (solo con Mercado Pago) no es un estado de la grilla
+  const uid = (await call('GET', '/api/auth/yo', null, await sesion(802))).body.usuario.id;
+  db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, estado, expira_en)
+    VALUES (?, (SELECT id FROM canchas WHERE codigo='5C'), 1, ?, 25000, 5000, 'pendiente_pago', ?)`).run(uid, f, Date.now() + 600000);
+  const g = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body;
+  assert.equal(g.celdas['5C|10:00'], null);
+  for (const c of Object.values(g.celdas).filter(Boolean)) assert.ok(['senia', 'total'].includes(c.estado_pago));
+  assert.ok(r.id);
+});
