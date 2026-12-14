@@ -36,14 +36,17 @@ npm start                 # http://localhost:3000
 - **Precio histórico:** cada reserva guarda el precio vigente al reservar; cambiar precios solo afecta reservas nuevas.
 - **Integridad:** toda reserva tiene `id_usuario`, `id_cancha` e `id_horario` con clave foránea. Si alguien reserva sin cuenta, se crea un usuario sin contraseña (se puede activar luego registrándose con el mismo email).
 - **Estados:** `pendiente_pago` → `confirmada` / `cancelada`. Una reserva pendiente retiene el turno `MINUTOS_RETENCION` (15 por defecto) y luego se libera sola.
-- **Recaudación:** el panel suma solo reservas `confirmada`.
+- **Seña 20% / saldo 80%:** al confirmar se cobra una seña del 20% (`PORCENTAJE_SENIA` en `src/reservas.js`). La reserva guarda `precio` (total histórico), `monto_senia` y `pagado_total`; cada cobro queda en la tabla `pagos` (concepto `senia` o `saldo`, con un índice único que impide cobrar dos veces lo mismo). Desde **Reservas** el cliente paga el saldo restante.
+- **Cancelación:** el cliente puede cancelar turnos que aún no comenzaron; el turno se libera y la **seña no se devuelve** (queda registrada en `pagos`).
+- **Recaudación:** el panel suma lo efectivamente cobrado (seña abonada + saldo si está pagado) de las reservas no canceladas del día.
 
 ## Mercado Pago (Checkout Pro)
 
 1. Crear una aplicación en <https://www.mercadopago.com.ar/developers> y copiar el **Access Token de prueba** (`TEST-...`) en `MP_ACCESS_TOKEN`. Usar usuarios de prueba (comprador/vendedor) para el Sandbox.
 2. Poner en `BASE_URL` una URL pública (p. ej. `ngrok http 3000`), necesaria para el webhook `POST /api/mp/webhook` y las URLs de retorno.
 3. Flujo: "Confirmar Reserva" crea la reserva `pendiente_pago` y redirige a Mercado Pago. Al volver (`/resultado.html`) y por webhook, el servidor **consulta el pago a la API de MP** (no confía en los parámetros del navegador), valida referencia y monto y pasa la reserva a `confirmada`. Pago rechazado → `cancelada`.
-4. Si `MP_ACCESS_TOKEN` está vacío, el pago se **simula**: la reserva se confirma directamente (útil para desarrollo).
+4. Si `MP_ACCESS_TOKEN` está vacío, el pago se **simula**: la seña se da por aprobada, la reserva queda `confirmada` y "Pagar saldo restante" marca `pagado_total` (útil para desarrollo).
+5. Con token real se cobran dos conceptos, cada uno con su preferencia (`external_reference` = `<idReserva>:senia` o `<idReserva>:saldo`): la seña al confirmar (la reserva queda `pendiente_pago` hasta que se apruebe) y el saldo desde **Reservas**. El webhook valida el monto de cada concepto.
 
 ## Estructura
 

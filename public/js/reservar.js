@@ -74,6 +74,7 @@ $('form-datos').addEventListener('submit', async (e) => {
   try {
     const p = await api(`/api/previsualizar?tipo=${estado.tipo}&fecha=${estado.fecha}&horario=${estado.horario.id}`);
     estado.cancha = p.cancha; estado.precio = p.precio;
+    estado.senia = p.monto_senia; estado.saldo = p.saldo_restante; estado.pct = p.porcentaje_senia;
     pintarResumen(); irA(3);
   } catch (err) {
     if (err.status === 409) { irA(1); cargarHoras(); }
@@ -91,7 +92,7 @@ function pintarResumen() {
     <div class="ticket-top">
       <div><div class="k">Tu reserva</div>
         <div class="cancha">${esc(estado.nombreTipo)} - Cancha ${esc(estado.cancha)}<small>${esc(fechaLarga(estado.fecha))} · ${esc(estado.horario.ini)} a ${esc(estado.horario.fin)}</small></div></div>
-      <div class="ticket-precio"><span>Total a abonar</span><strong>${money(estado.precio)}</strong></div>
+      <div class="ticket-precio"><span>Seña a pagar ahora (${estado.pct}%)</span><strong>${money(estado.senia)}</strong></div>
     </div>
     <div class="ticket-grid">
       <div class="ticket-sec"><h4>Cancha y horario</h4><dl>
@@ -99,6 +100,13 @@ function pintarResumen() {
         ${fila('Fecha', fechaLarga(estado.fecha))}${fila('Horario', estado.horario.ini + ' a ' + estado.horario.fin)}</dl></div>
       <div class="ticket-sec"><h4>Titular de la reserva</h4><dl>
         ${fila('Nombre', c.nombre)}${fila('Apellido', c.apellido)}${fila('Email', c.email)}${fila('Teléfono', c.telefono)}</dl></div>
+      <div class="ticket-sec ancho"><h4>Detalle del pago</h4>
+        <div class="pago-lineas">
+          <div><span>Precio total</span><strong>${money(estado.precio)}</strong></div>
+          <div class="destacada"><span>Seña a pagar ahora (${estado.pct}%)</span><strong>${money(estado.senia)}</strong></div>
+          <div><span>Saldo restante a abonar (${100 - estado.pct}%)</span><strong>${money(estado.saldo)}</strong></div>
+        </div>
+        <p class="pago-nota">El saldo se abona después desde <em>Reservas</em>. Si cancelás, la seña no se devuelve.</p></div>
       <div class="ticket-sec ancho"><h4>Contacto alternativo</h4><dl>${alt}</dl></div>
     </div>`;
 }
@@ -118,7 +126,8 @@ $('p3-confirmar').onclick = async () => {
       contacto_alt: estado.alt } });
     if (r.pago && r.pago.url) { location.href = r.pago.url; return; }
     const v = r.reserva;
-    $('exito-det').textContent = `${estado.nombreTipo} - Cancha ${v.cancha} · ${fechaLarga(v.fecha)} · ${v.hora_inicio} · ${money(v.precio)}`;
+    $('exito-det').textContent = `${estado.nombreTipo} - Cancha ${v.cancha} · ${fechaLarga(v.fecha)} · ${v.hora_inicio}`;
+    $('exito-pago').innerHTML = `Seña abonada <strong>${money(v.senia_abonada)}</strong> · Saldo pendiente <strong>${money(v.saldo_restante)}</strong>`;
     irA(4);
   } catch (e) {
     if (e.status === 401) return (location.href = '/login.html');

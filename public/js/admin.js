@@ -15,8 +15,8 @@ async function cargarGrilla() {
         const r = g.celdas[`${c.codigo}|${hr.hora_inicio}`];
         const pasado = g.fecha < g.hoy ? ' pasado' : '';
         if (r) {
-          const tip = `${r.cliente}${r.estado === 'pendiente_pago' ? ' (pago pendiente)' : ''}`;
-          h += `<td class="celda ${r.estado === 'pendiente_pago' ? 'pendiente' : 'reservada'}${pasado}" data-id="${r.id}" data-bs-toggle="tooltip" data-bs-title="${esc(tip)}" data-cancha="${c.codigo}" data-hora="${hr.hora_inicio}">${money(r.precio / 1000).replace('$', '$')}k</td>`;
+          const tip = `${r.cliente} · ${r.estado === 'pendiente_pago' ? 'seña pendiente' : r.pagado_total ? 'pagada total' : 'seña abonada'} (cobrado ${money(r.cobrado)} de ${money(r.precio)})`;
+          h += `<td class="celda ${r.estado === 'pendiente_pago' ? 'pendiente' : 'reservada'}${pasado}" data-id="${r.id}" data-bs-toggle="tooltip" data-bs-title="${esc(tip)}" data-cliente="${esc(r.cliente)}" data-cancha="${c.codigo}" data-hora="${hr.hora_inicio}">${money(r.precio / 1000).replace('$', '$')}k</td>`;
         } else h += `<td class="celda libre${pasado}"></td>`;
       }
       h += '</tr>';
@@ -26,8 +26,8 @@ async function cargarGrilla() {
     $('total-general').textContent = money(g.total_general);
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => tooltips.push(new bootstrap.Tooltip(el)));
     document.querySelectorAll('td.celda[data-id]').forEach((td) => td.onclick = async () => {
-      const nombre = td.getAttribute('data-bs-title');
-      if (!confirm(`¿Cancelar la reserva de ${nombre.replace(' (pago pendiente)', '')} en ${td.dataset.cancha} a las ${td.dataset.hora}? El turno quedará libre.`)) return;
+      const nombre = td.dataset.cliente;
+      if (!confirm(`¿Cancelar la reserva de ${nombre} en ${td.dataset.cancha} a las ${td.dataset.hora}? El turno quedará libre.`)) return;
       try { await api(`/api/admin/reservas/${td.dataset.id}/cancelar`, { method: 'POST' }); cargarGrilla(); } catch (e) { alerta(e.message); }
     });
   } catch (e) { alerta(e.message); }

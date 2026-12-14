@@ -76,13 +76,19 @@ test('admin: grilla, totales, precio histórico, cancelación', async () => {
   const r2 = await reservar(51, f, 'F7', 2);
   assert.equal(r2.body.reserva.precio, 40000);
 
+  // "Recaudado" = lo efectivamente cobrado: seña 20% (7.000 y 8.000)
   let g = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body;
-  assert.equal(g.totales['7A'], 35000); assert.equal(g.totales['7B'], 40000); assert.equal(g.total_general, 75000);
+  assert.equal(g.totales['7A'], 7000); assert.equal(g.totales['7B'], 8000); assert.equal(g.total_general, 15000);
   assert.match(g.celdas['7A|11:00'].cliente, /Juan Perez50/);
+
+  // Si el cliente paga el saldo, el recaudado de esa cancha sube al total
+  await call('POST', `/api/reservas/${r1.body.reserva.id}/pagar-saldo`, null, await sesion(50));
+  g = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body;
+  assert.equal(g.totales['7A'], 35000); assert.equal(g.total_general, 43000);
 
   await call('POST', `/api/admin/reservas/${r1.body.reserva.id}/cancelar`, null, ck);
   g = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body;
-  assert.equal(g.celdas['7A|11:00'], null); assert.equal(g.total_general, 40000);
+  assert.equal(g.celdas['7A|11:00'], null); assert.equal(g.total_general, 8000);
 });
 
 test('cliente solo ve/cancela lo suyo', async () => {
@@ -125,7 +131,13 @@ test('migración: base previa sin columnas de contacto alternativo', () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mig-')), 'old.db');
   const old = new DatabaseSync(f);
   old.exec(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8')
-    .replace(/ *contacto_alt_nombre.*\r?\n *contacto_alt_telefono TEXT,\r?\n/, ''));
+    .replace(/ *contacto_alt_nombre.*\r?\n *contacto_alt_telefono TEXT,\r?\n/, '')
+    .replace(/ *monto_senia .*\r?\n/, '').replace(/ *pagado_total .*\r?\n/, ''));
+  old.exec(`INSERT INTO tipos_cancha VALUES ('F5','Fútbol 5',25000);
+    INSERT INTO canchas (tipo, letra, codigo) VALUES ('F5','A','5A');
+    INSERT INTO horarios (hora_inicio, hora_fin) VALUES ('10:00','11:00');
+    INSERT INTO usuarios (nombre, apellido, email, telefono) VALUES ('A','B','a@b.com','123456');
+    INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, estado) VALUES (1,1,1,'2030-01-01',25000,'confirmada');`);
   assert.ok(!old.prepare('PRAGMA table_info(reservas)').all().some((c) => c.name === 'contacto_alt_nombre'));
   old.close();
   const { execFileSync } = require('child_process');
@@ -133,5 +145,63 @@ test('migración: base previa sin columnas de contacto alternativo', () => {
   const chk = new DatabaseSync(f);
   const names = chk.prepare('PRAGMA table_info(reservas)').all().map((c) => c.name);
   assert.ok(names.includes('contacto_alt_nombre') && names.includes('contacto_alt_telefono'));
+  assert.ok(names.includes('monto_senia') && names.includes('pagado_total'));
+  // la reserva confirmada previa queda con seña del 20% abonada
+  const r = chk.prepare('SELECT monto_senia, pagado_total FROM reservas').get();
+  assert.equal(r.monto_senia, 5000); assert.equal(r.pagado_total, 0);
+  const p = chk.prepare('SELECT concepto, monto, estado FROM pagos').all();
+  assert.deepEqual(p.map((x) => [x.concepto, x.monto, x.estado]), [['senia', 5000, 'aprobado']]);
   chk.close();
+});
+
+test('seña 20% / saldo 80%: se calcula, se registra y el saldo se paga una sola vez', async () => {
+  const f = new Date(Date.now() + 25 * 864e5).toISOString().slice(0, 10);
+  const ck = await sesion(400);
+  const prev = await call('GET', `/api/previsualizar?tipo=F9&fecha=${f}&horario=6`, null, ck);
+  assert.equal(prev.body.monto_senia, 9000); assert.equal(prev.body.saldo_restante, 36000); assert.equal(prev.body.porcentaje_senia, 20);
+
+  const r = (await reservar(400, f, 'F9', 6)).body.reserva;
+  assert.equal(r.estado, 'confirmada');                 // pago simulado aprobado
+  assert.equal(r.monto_total, 45000);
+  assert.equal(r.monto_senia, 9000);
+  assert.equal(r.senia_abonada, 9000);
+  assert.equal(r.saldo_restante, 36000);
+  assert.equal(r.pagado_total, false);
+
+  const p = await call('POST', `/api/reservas/${r.id}/pagar-saldo`, null, ck);
+  assert.equal(p.status, 200);
+  assert.equal(p.body.reserva.pagado_total, true);
+  assert.equal(p.body.reserva.saldo_restante, 0);
+  assert.equal(p.body.reserva.estado, 'confirmada');
+  assert.equal((await call('POST', `/api/reservas/${r.id}/pagar-saldo`, null, ck)).status, 409);   // no se cobra dos veces
+  assert.equal((await call('POST', `/api/reservas/${r.id}/pagar-saldo`, null, await sesion(401))).status, 404); // ajena
+  assert.equal((await call('POST', `/api/reservas/${r.id}/pagar-saldo`)).status, 401);
+
+  // Pagos registrados: una seña y un saldo, sin duplicados
+  const { db } = require('../src/db');
+  const pagos = db.prepare('SELECT concepto, monto, estado FROM pagos WHERE id_reserva = ? ORDER BY id').all(r.id);
+  assert.deepEqual(pagos.map((x) => [x.concepto, x.monto, x.estado]), [['senia', 9000, 'aprobado'], ['saldo', 36000, 'aprobado']]);
+});
+
+test('cancelar: libera el turno, conserva la seña registrada y no permite pagar saldo', async () => {
+  const f = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  const ck = await sesion(500);
+  const r = (await reservar(500, f, 'F5', 7)).body.reserva;
+  for (let i = 501; i <= 502; i++) await reservar(i, f, 'F5', 7);
+  assert.equal((await call('GET', `/api/disponibilidad?tipo=F5&fecha=${f}`)).body.horarios.find((h) => h.id === 7).disponible, false);
+
+  const c = await call('POST', `/api/reservas/${r.id}/cancelar`, null, ck);
+  assert.equal(c.body.reserva.estado, 'cancelada');
+  assert.equal(c.body.reserva.senia_abonada, 2 * 2500); // la seña (5.000) queda registrada: sin devolución
+  assert.equal((await call('GET', `/api/disponibilidad?tipo=F5&fecha=${f}`)).body.horarios.find((h) => h.id === 7).disponible, true);
+  assert.equal((await call('POST', `/api/reservas/${r.id}/pagar-saldo`, null, ck)).status, 409);
+});
+
+test('no se puede cancelar un turno que ya pasó', async () => {
+  const { db } = require('../src/db');
+  const ck = await sesion(600);
+  const uid = (await call('GET', '/api/auth/yo', null, ck)).body.usuario.id;
+  const id = Number(db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, estado)
+    VALUES (?, 1, 1, '2020-01-01', 25000, 5000, 'confirmada')`).run(uid).lastInsertRowid);
+  assert.equal((await call('POST', `/api/reservas/${id}/cancelar`, null, ck)).status, 400);
 });

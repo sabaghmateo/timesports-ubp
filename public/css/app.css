@@ -273,3 +273,56 @@ body.reserva-body .topbar { background:rgba(4,9,8,.55); backdrop-filter:blur(10p
 .exito .check { width:84px; height:84px; margin:0 auto 1rem; display:grid; place-items:center; border-radius:50%; font-size:2.4rem; color:#04140c; background:linear-gradient(135deg,#22e07a,#12b85e); box-shadow:0 0 0 10px rgba(34,224,122,.15), 0 0 40px rgba(34,224,122,.5); }
 .exito h2 { font-weight:800; }
 .exito p { color:rgba(255,255,255,.7); }
+
+/* Detalle de pago (seña / saldo) */
+.pago-lineas { display:grid; gap:.35rem; }
+.pago-lineas > div { display:flex; justify-content:space-between; gap:1rem; padding:.55rem .85rem; border-radius:.7rem; background:rgba(255,255,255,.04); }
+.pago-lineas span { color:rgba(255,255,255,.7); }
+.pago-lineas strong { font-variant-numeric:tabular-nums; }
+.pago-lineas .destacada { background:rgba(34,224,122,.12); border:1px solid rgba(34,224,122,.45); }
+.pago-lineas .destacada span { color:#fff; font-weight:600; }
+.pago-lineas .destacada strong { color:#22e07a; font-size:1.15rem; }
+.pago-nota { margin:.7rem 0 0; font-size:.82rem; color:rgba(255,255,255,.5); }
+.exito-pago strong { color:#22e07a; }
+
+/* ===== Reservas del usuario ===== */
+.res-wrap { max-width:960px; margin:0 auto; padding:2rem 1rem 4rem; }
+.res-head { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; margin-bottom:1.5rem; }
+.res-head .kicker { font-size:.75rem; letter-spacing:.22em; text-transform:uppercase; color:#22e07a; font-weight:700; }
+.res-head h1 { font-size:clamp(1.9rem,5vw,2.8rem); font-weight:800; letter-spacing:-.03em; margin:.15rem 0 0; }
+.res-head .btn-tw { width:auto; padding:.75rem 1.8rem; }
+.res-seccion { font-size:.78rem; letter-spacing:.2em; text-transform:uppercase; color:rgba(255,255,255,.55); font-weight:700; margin:2rem 0 .9rem; display:flex; align-items:center; gap:.8rem; }
+.res-seccion::after { content:''; flex:1; height:1px; background:rgba(255,255,255,.1); }
+.res-lista { display:grid; gap:1rem; }
+.res-card { border-radius:1.4rem; border:1px solid rgba(255,255,255,.1); background:linear-gradient(160deg, rgba(20,38,30,.82), rgba(8,16,13,.85)); backdrop-filter:blur(10px); overflow:hidden; box-shadow:0 18px 50px rgba(0,0,0,.4); transition:border-color .2s, transform .2s; }
+.res-card.activa:hover { border-color:rgba(34,224,122,.5); transform:translateY(-2px); }
+.res-card.inactiva { opacity:.62; }
+.res-top { display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; padding:1.15rem 1.4rem; border-bottom:1px solid rgba(255,255,255,.07); }
+.res-cancha { font-size:1.35rem; font-weight:800; letter-spacing:-.02em; }
+.res-cuando { color:rgba(255,255,255,.65); font-size:.95rem; margin-top:.15rem; }
+.res-cuando::first-letter { text-transform:uppercase; }
+.badge-e { display:inline-flex; align-items:center; gap:.4rem; padding:.35rem .85rem; border-radius:999px; font-size:.78rem; font-weight:700; letter-spacing:.04em; border:1px solid; white-space:nowrap; }
+.badge-e::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+.badge-e.confirmada { color:#22e07a; background:rgba(34,224,122,.12); border-color:rgba(34,224,122,.5); }
+.badge-e.total { color:#04140c; background:linear-gradient(135deg,#22e07a,#12b85e); border-color:transparent; box-shadow:0 0 18px rgba(34,224,122,.4); }
+.badge-e.total::before { background:#04140c; }
+.badge-e.pendiente { color:#ffc857; background:rgba(255,200,87,.1); border-color:rgba(255,200,87,.45); }
+.badge-e.cancelada { color:#ff8a95; background:rgba(220,53,69,.12); border-color:rgba(220,53,69,.45); }
+.res-montos { display:grid; grid-template-columns:repeat(3,1fr); }
+.res-monto { padding:1rem 1.4rem; }
+.res-monto:not(:last-child) { border-right:1px solid rgba(255,255,255,.07); }
+.res-monto span { display:block; font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; color:rgba(255,255,255,.5); }
+.res-monto strong { font-size:1.45rem; font-weight:800; font-variant-numeric:tabular-nums; }
+.res-monto.ok strong { color:#22e07a; }
+.res-monto.debe strong { color:#ffc857; }
+.res-acciones { display:flex; gap:.75rem; flex-wrap:wrap; justify-content:flex-end; padding:1rem 1.4rem 1.25rem; border-top:1px solid rgba(255,255,255,.07); background:rgba(0,0,0,.18); }
+.res-acciones .btn-tw, .res-acciones .btn-tw-ghost { width:auto; padding:.65rem 1.4rem; font-size:.95rem; }
+.res-vacio { text-align:center; padding:3.5rem 1rem; border-radius:1.5rem; border:1px dashed rgba(255,255,255,.2); color:rgba(255,255,255,.65); }
+.res-vacio .btn-tw { width:auto; display:inline-block; padding:.8rem 2.2rem; margin-top:1rem; }
+.res-toast { position:fixed; left:50%; bottom:1.5rem; transform:translateX(-50%); z-index:50; padding:.8rem 1.4rem; border-radius:999px; font-weight:600; background:rgba(8,20,15,.95); border:1px solid #22e07a; color:#fff; box-shadow:0 12px 40px rgba(0,0,0,.6); }
+.res-toast.err { border-color:#ff5c6c; color:#ffb3bb; }
+.warn-icon { width:60px; height:60px; margin:0 auto; display:grid; place-items:center; border-radius:50%; font-size:1.8rem; background:rgba(220,53,69,.15); border:1px solid rgba(220,53,69,.6); box-shadow:0 0 30px rgba(220,53,69,.3); }
+.warn-box { margin:0 0 1.25rem; padding:.9rem 1rem; border-radius:.9rem; background:rgba(220,53,69,.1); border:1px solid rgba(220,53,69,.4); color:#ffd3d7; text-align:left; }
+.btn-tw-peligro { background:linear-gradient(135deg,#ff5c6c,#d6293e); color:#fff; box-shadow:0 8px 24px rgba(220,53,69,.35); }
+.btn-tw-peligro:hover, .btn-tw-peligro:focus-visible { color:#fff; box-shadow:0 12px 32px rgba(255,92,108,.5); }
+@media (max-width:600px) { .res-montos { grid-template-columns:1fr; } .res-monto:not(:last-child) { border-right:0; border-bottom:1px solid rgba(255,255,255,.07); } .res-acciones > * { flex:1 1 100%; } }

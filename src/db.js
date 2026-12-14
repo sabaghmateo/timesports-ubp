@@ -32,6 +32,16 @@ function init() {
   for (const c of ['contacto_alt_nombre', 'contacto_alt_telefono'])
     if (!cols.includes(c)) db.exec(`ALTER TABLE reservas ADD COLUMN ${c} TEXT`);
 
+  // Migración: seña (20%) y pagos. Las reservas confirmadas previas se tratan como
+  // si hubieran abonado la seña.
+  if (!cols.includes('monto_senia')) {
+    db.exec('ALTER TABLE reservas ADD COLUMN monto_senia INTEGER NOT NULL DEFAULT 0');
+    db.exec('ALTER TABLE reservas ADD COLUMN pagado_total INTEGER NOT NULL DEFAULT 0');
+    db.exec('UPDATE reservas SET monto_senia = CAST(ROUND(precio * 0.2) AS INTEGER)');
+    db.exec(`INSERT INTO pagos (id_reserva, concepto, monto, estado, proveedor)
+             SELECT id, 'senia', monto_senia, 'aprobado', 'simulado' FROM reservas WHERE estado = 'confirmada'`);
+  }
+
   const tipos = [['F5', 'Fútbol 5', 25000], ['F7', 'Fútbol 7', 35000], ['F9', 'Fútbol 9', 45000]];
   const insTipo = db.prepare('INSERT OR IGNORE INTO tipos_cancha (codigo, nombre, precio) VALUES (?,?,?)');
   const insCancha = db.prepare('INSERT OR IGNORE INTO canchas (tipo, letra, codigo) VALUES (?,?,?)');
