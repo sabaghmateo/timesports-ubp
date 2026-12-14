@@ -1,12 +1,13 @@
 const $ = (id) => document.getElementById(id);
-const estado = { tipo: null, fecha: null, horario: null, cliente: null, cancha: null, precio: 0, usuario: null, enviando: false };
+const INFO = { F5: '5 vs 5 · 10 jugadores', F7: '7 vs 7 · 14 jugadores', F9: '9 vs 9 · 18 jugadores' };
+const estado = { tipo: null, alt: null, nombreTipo: '', fecha: null, horario: null, cliente: null, cancha: null, precio: 0, usuario: null, enviando: false };
 
 function alerta(msg) { const a = $('alerta'); a.textContent = msg || ''; a.classList.toggle('d-none', !msg); if (msg) window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
 function irA(n) {
   alerta('');
   ['paso1', 'paso2', 'paso3', 'exito'].forEach((p, i) => $(p).classList.toggle('d-none', n !== i + 1));
-  document.querySelectorAll('.steps .s').forEach((el) => {
+  document.querySelectorAll('.steps-d .s').forEach((el) => {
     const s = Number(el.dataset.s);
     el.classList.toggle('activo', s === n); el.classList.toggle('hecho', s < n);
   });
@@ -23,9 +24,12 @@ async function init() {
   const t = tipos.find((x) => x.codigo === codigo);
   if (!t) return location.replace('/#reservar');
   estado.tipo = t.codigo; estado.precio = t.precio;
+  estado.nombreTipo = t.nombre;
   document.title = `${t.nombre} · Timesports`;
-  $('tipo-nombre').textContent = t.nombre;
-  $('tipo-precio').textContent = money(t.precio);
+  $('ch-num').textContent = t.codigo.slice(1);
+  $('ch-nombre').textContent = t.nombre;
+  $('ch-meta').textContent = INFO[t.codigo] || '';
+  $('ch-precio').textContent = money(t.precio);
   $('fecha').min = hoy;
 
   ['nombre', 'apellido', 'email', 'telefono'].forEach((k) => ($(k).value = estado.usuario[k] === '-' ? '' : estado.usuario[k]));
@@ -40,8 +44,8 @@ async function cargarHoras() {
     const { horarios } = await api(`/api/disponibilidad?tipo=${estado.tipo}&fecha=${estado.fecha}`);
     $('bloque-horas').classList.remove('d-none');
     $('horas').innerHTML = horarios.map((h) => `
-      <button type="button" class="btn slot ${h.disponible ? 'libre' : 'ocupado'}" data-id="${h.id}" data-ini="${h.hora_inicio}" data-fin="${h.hora_fin}" ${h.disponible ? '' : 'disabled'}>
-        ${h.hora_inicio}</button>`).join('');
+      <button type="button" class="slot-d ${h.disponible ? 'libre' : 'ocupado'}" data-id="${h.id}" data-ini="${h.hora_inicio}" data-fin="${h.hora_fin}"
+        ${h.disponible ? '' : 'disabled'} aria-label="${h.hora_inicio} ${h.disponible ? 'disponible' : 'ocupado'}">${h.hora_inicio}</button>`).join('');
     document.querySelectorAll('#horas .libre').forEach((b) => (b.onclick = () => {
       document.querySelectorAll('#horas .sel').forEach((x) => x.classList.remove('sel'));
       b.classList.add('sel');
@@ -56,7 +60,7 @@ function validarP1() { $('p1-sig').disabled = !(estado.tipo && estado.fecha && e
 $('fecha').addEventListener('change', () => {
   const f = $('fecha').value;
   if (f && f < $('fecha').min) { $('fecha').value = ''; alerta('No se pueden reservar fechas pasadas'); estado.fecha = null; return; }
-  alerta(''); cargarHoras();
+  alerta(''); $('fecha-lbl').textContent = fechaLarga(f); cargarHoras();
 });
 $('p1-sig').onclick = () => irA(2);
 $('p2-volver').onclick = () => irA(1);
@@ -65,6 +69,7 @@ $('form-datos').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   if (!f.checkValidity()) { f.classList.add('was-validated'); return; }
+  estado.alt = { nombre: $('alt-nombre').value.trim(), telefono: $('alt-tel').value.trim() };
   estado.cliente = { nombre: $('nombre').value.trim(), apellido: $('apellido').value.trim(), email: $('email').value.trim(), telefono: $('telefono').value.trim() };
   try {
     const p = await api(`/api/previsualizar?tipo=${estado.tipo}&fecha=${estado.fecha}&horario=${estado.horario.id}`);
@@ -77,26 +82,43 @@ $('form-datos').addEventListener('submit', async (e) => {
 });
 
 function pintarResumen() {
-  const c = estado.cliente;
-  const fila = (k, v) => `<dt class="col-sm-4">${k}</dt><dd class="col-sm-8">${esc(v)}</dd>`;
-  $('resumen').innerHTML =
-    fila('Fecha', fechaLarga(estado.fecha)) + fila('Horario', `${estado.horario.ini} a ${estado.horario.fin}`) +
-    fila('Tipo de cancha', 'Fútbol ' + estado.tipo.slice(1)) + fila('Cancha asignada', estado.cancha) +
-    fila('Precio total', money(estado.precio)) + fila('Nombre', c.nombre) + fila('Apellido', c.apellido) +
-    fila('Email', c.email) + fila('Teléfono', c.telefono);
+  const c = estado.cliente, a = estado.alt || {};
+  const fila = (k, v) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`;
+  const alt = (a.nombre || a.telefono)
+    ? fila('Nombre', a.nombre || 'No especificado') + fila('Teléfono', a.telefono || 'No especificado')
+    : '<div><dd class="nada">No especificado</dd></div>';
+  $('ticket').innerHTML = `
+    <div class="ticket-top">
+      <div><div class="k">Tu reserva</div>
+        <div class="cancha">${esc(estado.nombreTipo)} - Cancha ${esc(estado.cancha)}<small>${esc(fechaLarga(estado.fecha))} · ${esc(estado.horario.ini)} a ${esc(estado.horario.fin)}</small></div></div>
+      <div class="ticket-precio"><span>Total a abonar</span><strong>${money(estado.precio)}</strong></div>
+    </div>
+    <div class="ticket-grid">
+      <div class="ticket-sec"><h4>Cancha y horario</h4><dl>
+        ${fila('Tipo de cancha', estado.nombreTipo)}${fila('Cancha asignada', 'Cancha ' + estado.cancha)}
+        ${fila('Fecha', fechaLarga(estado.fecha))}${fila('Horario', estado.horario.ini + ' a ' + estado.horario.fin)}</dl></div>
+      <div class="ticket-sec"><h4>Titular de la reserva</h4><dl>
+        ${fila('Nombre', c.nombre)}${fila('Apellido', c.apellido)}${fila('Email', c.email)}${fila('Teléfono', c.telefono)}</dl></div>
+      <div class="ticket-sec ancho"><h4>Contacto alternativo</h4><dl>${alt}</dl></div>
+    </div>`;
 }
 
 $('p3-volver').onclick = () => irA(2);
-$('p3-cancelar').onclick = () => { if (confirm('¿Cancelar la reserva y volver al inicio?')) location.href = '/'; };
+const dlgC = $('dlg-cancelar');
+$('p3-cancelar').onclick = () => dlgC.showModal();
+$('dlg-c-no').onclick = () => dlgC.close();
+$('dlg-c-si').onclick = () => (location.href = '/');
+dlgC.addEventListener('click', (e) => { if (e.target === dlgC) dlgC.close(); });
 $('p3-confirmar').onclick = async () => {
   if (estado.enviando) return;
   estado.enviando = true; $('p3-confirmar').disabled = true; $('p3-confirmar').textContent = 'Procesando…';
   try {
     const r = await api('/api/reservas', { method: 'POST', body: {
-      tipo: estado.tipo, fecha: estado.fecha, id_horario: estado.horario.id, cancha_preferida: estado.cancha, cliente: estado.cliente } });
+      tipo: estado.tipo, fecha: estado.fecha, id_horario: estado.horario.id, cancha_preferida: estado.cancha, cliente: estado.cliente,
+      contacto_alt: estado.alt } });
     if (r.pago && r.pago.url) { location.href = r.pago.url; return; }
     const v = r.reserva;
-    $('exito-det').textContent = `Cancha ${v.cancha} · ${fechaLarga(v.fecha)} · ${v.hora_inicio} · ${money(v.precio)}`;
+    $('exito-det').textContent = `${estado.nombreTipo} - Cancha ${v.cancha} · ${fechaLarga(v.fecha)} · ${v.hora_inicio} · ${money(v.precio)}`;
     irA(4);
   } catch (e) {
     if (e.status === 401) return (location.href = '/login.html');

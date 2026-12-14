@@ -27,6 +27,11 @@ function tx(fn) {
 function init() {
   db.exec(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
 
+  // Migración: bases creadas antes de agregar el contacto alternativo.
+  const cols = db.prepare('PRAGMA table_info(reservas)').all().map((c) => c.name);
+  for (const c of ['contacto_alt_nombre', 'contacto_alt_telefono'])
+    if (!cols.includes(c)) db.exec(`ALTER TABLE reservas ADD COLUMN ${c} TEXT`);
+
   const tipos = [['F5', 'Fútbol 5', 25000], ['F7', 'Fútbol 7', 35000], ['F9', 'Fútbol 9', 45000]];
   const insTipo = db.prepare('INSERT OR IGNORE INTO tipos_cancha (codigo, nombre, precio) VALUES (?,?,?)');
   const insCancha = db.prepare('INSERT OR IGNORE INTO canchas (tipo, letra, codigo) VALUES (?,?,?)');

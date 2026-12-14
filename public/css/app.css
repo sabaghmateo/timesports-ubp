@@ -187,3 +187,89 @@ body.auth-body .topbar { background:transparent; border-bottom:0; margin-bottom:
 @media (prefers-reduced-motion:reduce) {
   .srv, .srv img { animation:none; } .srv:first-child { opacity:1; }
 }
+
+/* ===== Pantalla de reserva (tema oscuro) ===== */
+body.reserva-body { color:#fff; min-height:100vh;
+  background: radial-gradient(ellipse at 50% 0%, rgba(34,224,122,.14), transparent 55%),
+    linear-gradient(180deg, rgba(4,9,8,.9), rgba(3,8,7,.97)), url('/img/hero.jpg') center 35% / cover fixed no-repeat #050b09; }
+body.reserva-body .topbar { background:rgba(4,9,8,.55); backdrop-filter:blur(10px); margin-bottom:0; position:sticky; top:0; z-index:5; }
+.reserva-main { max-width:860px; margin:0 auto; padding:1.75rem 1rem 4rem; }
+
+/* Cabecera de la cancha */
+.cancha-head { display:flex; align-items:center; gap:1.25rem; flex-wrap:wrap; padding:1.25rem 1.5rem; margin-bottom:1.25rem; border-radius:1.5rem;
+  border:1px solid rgba(34,224,122,.3); background:linear-gradient(135deg, rgba(34,224,122,.16), rgba(10,20,16,.75) 60%); backdrop-filter:blur(12px);
+  box-shadow:0 20px 60px rgba(0,0,0,.45); }
+.ch-num { font-size:4.2rem; font-weight:800; line-height:1; letter-spacing:-.05em; background:linear-gradient(180deg,#fff,#22e07a); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.ch-info { flex:1; min-width:170px; }
+.ch-info .k { font-size:.72rem; letter-spacing:.2em; text-transform:uppercase; color:#22e07a; font-weight:700; }
+.ch-info h1 { font-size:1.7rem; font-weight:800; margin:.1rem 0; letter-spacing:-.02em; }
+.ch-info .m { color:rgba(255,255,255,.6); font-size:.92rem; }
+.ch-precio { text-align:right; }
+.ch-precio strong { display:block; font-size:1.9rem; font-weight:800; color:#22e07a; line-height:1.1; }
+.ch-precio span { font-size:.8rem; color:rgba(255,255,255,.55); }
+.cancha-head .btn-tw-ghost { width:auto; padding:.55rem 1.3rem; }
+@media (max-width:560px) { .ch-precio { text-align:left; } .ch-num { font-size:3.2rem; } }
+
+/* Indicador de pasos */
+.steps-d { display:flex; gap:.5rem; margin-bottom:1.25rem; }
+.steps-d .s { flex:1; text-align:center; padding:.55rem .4rem; border-radius:999px; font-size:.85rem; font-weight:600; color:rgba(255,255,255,.45); background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); transition:.2s; }
+.steps-d .s.activo { color:#04140c; background:linear-gradient(135deg,#22e07a,#12b85e); border-color:transparent; box-shadow:0 6px 20px rgba(34,224,122,.35); }
+.steps-d .s.hecho { color:#22e07a; border-color:rgba(34,224,122,.4); background:rgba(34,224,122,.08); }
+@media (max-width:520px) { .steps-d .s { font-size:.72rem; } }
+
+.panel { padding:1.75rem; border-radius:1.5rem; background:rgba(12,24,19,.66); border:1px solid rgba(255,255,255,.1); backdrop-filter:blur(16px); box-shadow:0 30px 80px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.07); }
+.panel h2 { font-size:1.35rem; font-weight:800; margin-bottom:1.1rem; }
+.panel label { font-size:.78rem; letter-spacing:.06em; color:rgba(255,255,255,.7); margin-bottom:.35rem; text-transform:uppercase; }
+.panel .form-control { background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.14); color:#fff; border-radius:.75rem; padding:.7rem .9rem; color-scheme:dark; }
+.panel .form-control::placeholder { color:rgba(255,255,255,.3); }
+.panel .form-control:focus { background:rgba(0,0,0,.45); border-color:#22e07a; box-shadow:0 0 0 .2rem rgba(34,224,122,.2); color:#fff; }
+.panel .form-control:-webkit-autofill { -webkit-text-fill-color:#fff; box-shadow:0 0 0 100px #0b1713 inset; }
+.panel .alert-danger { background:rgba(220,53,69,.15); border:1px solid rgba(220,53,69,.5); color:#ffb3bb; border-radius:.75rem; }
+.panel .was-validated .form-control:invalid { border-color:#dc3545; }
+.nav-btns { display:flex; justify-content:space-between; align-items:center; gap:.75rem; flex-wrap:wrap; margin-top:1.75rem; }
+.nav-btns .btn-tw, .nav-btns .btn-tw-ghost { width:auto; min-width:130px; }
+.btn-tw-danger { background:transparent; color:#ff8a95; border-color:rgba(255,100,115,.4); }
+.btn-tw-danger:hover, .btn-tw-danger:focus-visible { background:rgba(220,53,69,.15); border-color:#ff5c6c; color:#fff; outline:none; }
+
+/* Horarios */
+.leyenda { display:flex; gap:1rem; font-size:.82rem; color:rgba(255,255,255,.65); margin-bottom:.9rem; }
+.leyenda i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:.4rem; }
+.slots { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:.6rem; }
+.slot-d { padding:.75rem .5rem; border-radius:.9rem; font-weight:700; font-size:1.05rem; cursor:pointer; transition:.18s; font-variant-numeric:tabular-nums; }
+.slot-d.libre { color:#22e07a; background:rgba(34,224,122,.1); border:1px solid rgba(34,224,122,.55); }
+.slot-d.libre:hover, .slot-d.libre:focus-visible { background:rgba(34,224,122,.22); transform:translateY(-2px); box-shadow:0 8px 22px rgba(34,224,122,.25); outline:none; }
+.slot-d.libre.sel { color:#04140c; background:linear-gradient(135deg,#22e07a,#12b85e); border-color:transparent; box-shadow:0 0 0 3px rgba(34,224,122,.3), 0 8px 24px rgba(34,224,122,.4); }
+.slot-d.ocupado { color:#ff8a95; background:rgba(220,53,69,.12); border:1px solid rgba(220,53,69,.45); cursor:not-allowed; text-decoration:line-through; opacity:.75; }
+.fecha-lbl { margin-top:.25rem; color:rgba(255,255,255,.55); font-size:.9rem; }
+.fecha-lbl::first-letter { text-transform:uppercase; }
+
+/* Contacto alternativo */
+.alt-box { margin-top:1.5rem; padding:1.1rem 1.25rem; border-radius:1rem; border:1px dashed rgba(34,224,122,.45); background:rgba(34,224,122,.05); }
+.alt-box h3 { font-size:1rem; font-weight:700; margin:0 0 .15rem; }
+.alt-box h3 small { color:#22e07a; font-weight:600; }
+.alt-box p { color:rgba(255,255,255,.6); font-size:.88rem; margin-bottom:1rem; }
+
+/* Resumen tipo ticket */
+.ticket { border-radius:1.5rem; overflow:hidden; border:1px solid rgba(34,224,122,.4); background:rgba(6,14,11,.85); box-shadow:0 24px 70px rgba(0,0,0,.55), 0 0 50px rgba(34,224,122,.12); }
+.ticket-top { display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; padding:1.5rem; background:linear-gradient(135deg, rgba(34,224,122,.3), rgba(18,184,94,.08)); border-bottom:1px dashed rgba(255,255,255,.25); }
+.ticket-top .k { font-size:.72rem; letter-spacing:.2em; text-transform:uppercase; color:#22e07a; font-weight:700; }
+.ticket-top .cancha { font-size:clamp(1.5rem,4vw,2.1rem); font-weight:800; letter-spacing:-.02em; line-height:1.1; }
+.ticket-top .cancha small { display:block; font-size:.95rem; font-weight:500; color:rgba(255,255,255,.7); letter-spacing:0; margin-top:.2rem; }
+.ticket-precio { text-align:right; }
+.ticket-precio span { display:block; font-size:.72rem; letter-spacing:.18em; text-transform:uppercase; color:rgba(255,255,255,.6); }
+.ticket-precio strong { font-size:clamp(2rem,6vw,2.8rem); font-weight:800; color:#22e07a; line-height:1; text-shadow:0 0 24px rgba(34,224,122,.4); }
+.ticket-grid { display:grid; grid-template-columns:1fr 1fr; }
+@media (max-width:620px) { .ticket-grid { grid-template-columns:1fr; } .ticket-sec:not(:last-child) { border-right:0; } }
+.ticket-sec { padding:1.25rem 1.5rem; border-bottom:1px solid rgba(255,255,255,.07); }
+.ticket-sec:not(:last-child) { border-right:1px solid rgba(255,255,255,.07); }
+.ticket-sec h4 { font-size:.72rem; letter-spacing:.2em; text-transform:uppercase; color:#22e07a; font-weight:700; margin-bottom:.7rem; }
+.ticket-sec dl { margin:0; display:grid; gap:.5rem; }
+.ticket-sec dt { font-size:.78rem; color:rgba(255,255,255,.5); font-weight:500; }
+.ticket-sec dd { margin:0; font-weight:600; word-break:break-word; }
+.ticket-sec dd.nada { color:rgba(255,255,255,.45); font-style:italic; font-weight:500; }
+.ticket-sec.ancho { grid-column:1 / -1; border-right:0; }
+
+.exito { text-align:center; padding:2rem 1rem; }
+.exito .check { width:84px; height:84px; margin:0 auto 1rem; display:grid; place-items:center; border-radius:50%; font-size:2.4rem; color:#04140c; background:linear-gradient(135deg,#22e07a,#12b85e); box-shadow:0 0 0 10px rgba(34,224,122,.15), 0 0 40px rgba(34,224,122,.5); }
+.exito h2 { font-weight:800; }
+.exito p { color:rgba(255,255,255,.7); }

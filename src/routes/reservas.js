@@ -4,17 +4,19 @@ const R = require('../reservas');
 const mp = require('../mp');
 const { requerirLogin } = require('../auth');
 const { wrap, HttpError } = require('../util');
-const { limpiarCliente } = require('../validar');
+const { limpiarCliente, limpiarContactoAlt } = require('../validar');
 
 const publica = (r) => ({
   id: r.id, fecha: r.fecha, hora_inicio: r.hora_inicio, hora_fin: r.hora_fin, tipo: r.tipo, cancha: r.cancha,
   precio: r.precio, estado: r.estado, nombre: r.nombre, apellido: r.apellido, email: r.email, telefono: r.telefono,
+  contacto_alt_nombre: r.contacto_alt_nombre, contacto_alt_telefono: r.contacto_alt_telefono,
 });
 
 /** Crea la reserva. Con Mercado Pago configurado queda pendiente_pago y devuelve la URL de pago. */
 router.post('/', requerirLogin, wrap(async (req, res) => {
   const { tipo, fecha, id_horario, cancha_preferida } = req.body || {};
   const datos = limpiarCliente(req.body.cliente);
+  const contactoAlt = limpiarContactoAlt(req.body.contacto_alt);
 
   // Integridad referencial: toda reserva pertenece a un usuario con sesión iniciada.
   const usuarioId = req.usuario.id;
@@ -22,7 +24,7 @@ router.post('/', requerirLogin, wrap(async (req, res) => {
   const pago = mp.habilitado();
   const r = R.crear({
     usuarioId, tipo: String(tipo), fecha: String(fecha), idHorario: Number(id_horario),
-    canchaPreferida: cancha_preferida, pagoInmediato: !pago,
+    canchaPreferida: cancha_preferida, pagoInmediato: !pago, contactoAlt,
   });
   // Los datos del formulario actualizan el perfil si cambiaron.
   db.prepare('UPDATE usuarios SET nombre=?, apellido=?, telefono=? WHERE id=?')

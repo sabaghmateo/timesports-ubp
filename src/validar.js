@@ -14,4 +14,13 @@ function limpiarCliente(b = {}) {
   return c;
 }
 
-module.exports = { limpiarCliente };
+/** Contacto alternativo: ambos campos opcionales; vacío => null. */
+function limpiarContactoAlt(b) {
+  const nombre = String((b && b.nombre) || '').trim();
+  const telefono = String((b && b.telefono) || '').trim();
+  if (nombre && (nombre.length < 2 || nombre.length > 80)) throw new HttpError(400, 'Nombre del contacto alternativo inválido');
+  if (telefono && !/^[\d\s()+\-]{6,20}$/.test(telefono)) throw new HttpError(400, 'Teléfono del contacto alternativo inválido');
+  return { nombre: nombre || null, telefono: telefono || null };
+}
+
+module.exports = { limpiarCliente, limpiarContactoAlt };

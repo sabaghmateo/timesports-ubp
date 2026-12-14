@@ -95,3 +95,43 @@ test('cliente solo ve/cancela lo suyo', async () => {
   assert.equal((await call('GET', '/api/reservas/mias', null, a.cookie)).body.reservas.length, 1);
   assert.equal((await call('POST', `/api/reservas/${r.body.reserva.id}/cancelar`, null, a.cookie)).status, 200);
 });
+
+test('contacto alternativo: se guarda, vacío => NULL, inválido => 400', async () => {
+  const f = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10);
+  const ck = await sesion(300);
+  const post = (h, alt) => call('POST', '/api/reservas', { tipo: 'F5', fecha: f, id_horario: h, cliente: cli(300), contacto_alt: alt }, ck);
+
+  const a = await post(1, { nombre: 'María Gómez', telefono: '351 555-1234' });
+  assert.equal(a.status, 201);
+  assert.equal(a.body.reserva.contacto_alt_nombre, 'María Gómez');
+  assert.equal(a.body.reserva.contacto_alt_telefono, '351 555-1234');
+
+  const b = await post(2, { nombre: '  ', telefono: '' });   // vacíos
+  assert.equal(b.status, 201);
+  assert.equal(b.body.reserva.contacto_alt_nombre, null);
+  assert.equal(b.body.reserva.contacto_alt_telefono, null);
+
+  const c = await call('POST', '/api/reservas', { tipo: 'F5', fecha: f, id_horario: 3, cliente: cli(300) }, ck); // sin el campo
+  assert.equal(c.status, 201);
+  assert.equal(c.body.reserva.contacto_alt_nombre, null);
+
+  assert.equal((await post(4, { nombre: 'Ana', telefono: 'abc' })).status, 400);
+  const mias = (await call('GET', '/api/reservas/mias', null, ck)).body.reservas;
+  assert.equal(mias.length, 3);   // la inválida no creó nada
+});
+
+test('migración: base previa sin columnas de contacto alternativo', () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mig-')), 'old.db');
+  const old = new DatabaseSync(f);
+  old.exec(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8')
+    .replace(/ *contacto_alt_nombre.*\r?\n *contacto_alt_telefono TEXT,\r?\n/, ''));
+  assert.ok(!old.prepare('PRAGMA table_info(reservas)').all().some((c) => c.name === 'contacto_alt_nombre'));
+  old.close();
+  const { execFileSync } = require('child_process');
+  execFileSync(process.execPath, ['db/init.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, DB_FILE: f } });
+  const chk = new DatabaseSync(f);
+  const names = chk.prepare('PRAGMA table_info(reservas)').all().map((c) => c.name);
+  assert.ok(names.includes('contacto_alt_nombre') && names.includes('contacto_alt_telefono'));
+  chk.close();
+});

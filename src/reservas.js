@@ -58,7 +58,7 @@ function previsualizar(tipo, fecha, idHorario) {
 }
 
 /** Crea la reserva de forma atómica. Devuelve la fila completa. */
-function crear({ usuarioId, tipo, fecha, idHorario, canchaPreferida, pagoInmediato }) {
+function crear({ usuarioId, tipo, fecha, idHorario, canchaPreferida, pagoInmediato, contactoAlt = {} }) {
   const h = validarTurno(tipo, fecha, idHorario);
   const minutos = Number(process.env.MINUTOS_RETENCION) || 15;
   return tx(() => {
@@ -69,14 +69,17 @@ function crear({ usuarioId, tipo, fecha, idHorario, canchaPreferida, pagoInmedia
     const precio = precioDe(tipo);
     const estado = pagoInmediato ? 'confirmada' : 'pendiente_pago';
     const expira = pagoInmediato ? null : Date.now() + minutos * 60000;
-    const info = db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, estado, expira_en)
-                             VALUES (?,?,?,?,?,?,?)`).run(usuarioId, cancha.id, h.id, fecha, precio, estado, expira);
+    const info = db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, estado, expira_en,
+                               contacto_alt_nombre, contacto_alt_telefono)
+                             VALUES (?,?,?,?,?,?,?,?,?)`)
+      .run(usuarioId, cancha.id, h.id, fecha, precio, estado, expira, contactoAlt.nombre || null, contactoAlt.telefono || null);
     return obtener(Number(info.lastInsertRowid));
   });
 }
 
 const SELECT_RESERVA = `
   SELECT r.id, r.fecha, r.precio, r.estado, r.expira_en, r.id_usuario, r.mp_preference_id, r.mp_payment_id,
+         r.contacto_alt_nombre, r.contacto_alt_telefono,
          c.codigo AS cancha, c.tipo, h.hora_inicio, h.hora_fin,
          u.nombre, u.apellido, u.email, u.telefono
   FROM reservas r

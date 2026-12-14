@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS reservas (
   precio        INTEGER NOT NULL,                -- precio histórico al momento de reservar
   estado        TEXT NOT NULL CHECK (estado IN ('pendiente_pago','confirmada','cancelada')),
   expira_en     INTEGER,                         -- epoch ms; solo para pendiente_pago
+  contacto_alt_nombre   TEXT,                    -- contacto alternativo (opcional)
+  contacto_alt_telefono TEXT,
   mp_preference_id TEXT,
   mp_payment_id    TEXT,
   creado_en     TEXT NOT NULL DEFAULT (datetime('now'))
