@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const estado = { tipo: null, fecha: null, horario: null, cliente: null, cancha: null, precios: {}, usuario: null, enviando: false };
+const estado = { tipo: null, fecha: null, horario: null, cliente: null, cancha: null, precio: 0, usuario: null, enviando: false };
 
 function alerta(msg) { const a = $('alerta'); a.textContent = msg || ''; a.classList.toggle('d-none', !msg); if (msg) window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
@@ -12,48 +12,30 @@ function irA(n) {
   });
 }
 
-function mostrarWizard() { $('home').classList.add('d-none'); $('wizard').classList.remove('d-none'); irA(1); }
-
 async function init() {
   estado.usuario = await cargarNav();
-  const { tipos, hoy } = await api('/api/tipos');
-  tipos.forEach((t) => (estado.precios[t.codigo] = t.precio));
-  $('fecha').min = hoy;
-  $('tipos').innerHTML = tipos.map((t) => `
-    <div class="col-4"><div class="tipo-card" data-t="${t.codigo}" role="button" tabindex="0">
-      <div class="num">${t.codigo.slice(1)}</div><div class="fw-semibold">${esc(t.nombre)}</div>
-      <div class="text-success fw-bold">${money(t.precio)}</div></div></div>`).join('');
-  document.querySelectorAll('.tipo-card').forEach((c) => {
-    const sel = () => elegirTipo(c.dataset.t);
-    c.onclick = sel; c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel(); } };
-  });
-  if (estado.usuario) {
-    ['nombre', 'apellido', 'email', 'telefono'].forEach((k) => ($(k).value = estado.usuario[k] === '-' ? '' : estado.usuario[k]));
-    $('email').readOnly = true;
-  }
-  const dlg = $('dlg-login');
-  $('dlg-cerrar').onclick = () => dlg.close();
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // clic en el fondo
-  if (estado.usuario && estado.usuario.rol === 'admin') $('btn-iniciar').textContent = 'Ver reservas';
-  $('btn-iniciar').onclick = () => {
-    if (!estado.usuario) return dlg.showModal();                          // sin sesión: no avanza
-    if (estado.usuario.rol === 'admin') return (location.href = '/admin.html');
-    mostrarWizard();
-  };
-  if (location.hash === '#reservar') $('btn-iniciar').click();
-}
+  if (!estado.usuario) return location.replace('/login.html');
+  if (estado.usuario.rol === 'admin') return location.replace('/admin.html');
 
-function elegirTipo(t) {
-  estado.tipo = t; estado.horario = null;
-  document.querySelectorAll('.tipo-card').forEach((c) => c.classList.toggle('sel', c.dataset.t === t));
-  $('bloque-fecha').classList.remove('d-none');
-  if ($('fecha').value) cargarHoras(); else $('bloque-horas').classList.add('d-none');
-  validarP1();
+  // Tipo de cancha recibido por la URL (?tipo=F5|F7|F9); si no es válido, a la selección.
+  const codigo = (new URLSearchParams(location.search).get('tipo') || '').toUpperCase();
+  const { tipos, hoy } = await api('/api/tipos');
+  const t = tipos.find((x) => x.codigo === codigo);
+  if (!t) return location.replace('/#reservar');
+  estado.tipo = t.codigo; estado.precio = t.precio;
+  document.title = `${t.nombre} · Timesports`;
+  $('tipo-nombre').textContent = t.nombre;
+  $('tipo-precio').textContent = money(t.precio);
+  $('fecha').min = hoy;
+
+  ['nombre', 'apellido', 'email', 'telefono'].forEach((k) => ($(k).value = estado.usuario[k] === '-' ? '' : estado.usuario[k]));
+  $('email').readOnly = true;
+  irA(1);
 }
 
 async function cargarHoras() {
   estado.fecha = $('fecha').value; estado.horario = null; validarP1();
-  if (!estado.fecha || !estado.tipo) return;
+  if (!estado.fecha) return;
   try {
     const { horarios } = await api(`/api/disponibilidad?tipo=${estado.tipo}&fecha=${estado.fecha}`);
     $('bloque-horas').classList.remove('d-none');
@@ -117,6 +99,7 @@ $('p3-confirmar').onclick = async () => {
     $('exito-det').textContent = `Cancha ${v.cancha} · ${fechaLarga(v.fecha)} · ${v.hora_inicio} · ${money(v.precio)}`;
     irA(4);
   } catch (e) {
+    if (e.status === 401) return (location.href = '/login.html');
     if (e.status === 409) { irA(1); cargarHoras(); }
     alerta(e.message);
   } finally {

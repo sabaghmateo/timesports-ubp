@@ -34,74 +34,30 @@
   </div>
 </dialog>
 
-<!-- WIZARD -->
-<main id="wizard" class="container py-4 d-none">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <a href="/" class="text-decoration-none fw-bold text-success">⚽ Timesports</a>
+<!-- SELECCIÓN DE TIPO DE CANCHA -->
+<section id="vista-tipos" class="fondo-noche vista d-none" aria-labelledby="tipos-titulo">
+  <header class="hero-nav">
+    <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">⚽</span><span>Time<b>sports</b></span></a>
+    <button type="button" class="btn-tw-ghost btn-volver" id="tipos-volver">← Volver</button>
+  </header>
+  <div class="vista-inner">
+    <span class="kicker">Paso 1</span>
+    <h2 id="tipos-titulo">Elegí tu cancha</h2>
+    <p class="vista-sub">Seleccioná el formato de tu partido.</p>
+    <div class="tipo-grid" id="tipo-grid" aria-live="polite"><p class="text-white-50">Cargando canchas…</p></div>
+
+    <div class="servicios-titulo"><span></span><h3>Todo incluido en tu reserva</h3><span></span></div>
+    <div class="servicios" role="img" aria-label="Servicios del complejo: iluminación LED, pecheras, cantina, pelotas y cámaras">
+      <div class="srv" style="--i:0"><img src="/img/servicios/led.jpg" alt="" loading="lazy"><div class="srv-cap"><strong>Iluminación LED profesional</strong><span>Jugá de noche como en un estadio.</span></div></div>
+      <div class="srv" style="--i:1"><img src="/img/servicios/pecheras.jpg" alt="" loading="lazy"><div class="srv-cap"><strong>Pecheras incluidas</strong><span>Dos colores para armar los equipos.</span></div></div>
+      <div class="srv" style="--i:2"><img src="/img/servicios/bebidas.jpg" alt="" loading="lazy"><div class="srv-cap"><strong>Sector de bebidas y cantina</strong><span>El tercer tiempo, en el mismo lugar.</span></div></div>
+      <div class="srv" style="--i:3"><img src="/img/servicios/pelotas.jpg" alt="" loading="lazy"><div class="srv-cap"><strong>Pelotas de primera calidad</strong><span>Listas para rodar en cada turno.</span></div></div>
+      <div class="srv" style="--i:4"><img src="/img/servicios/camaras.jpg" alt="" loading="lazy"><div class="srv-cap"><strong>Cámaras para grabar el partido</strong><span>Revivilo y compartí las mejores jugadas.</span></div></div>
+    </div>
   </div>
-  <div class="steps">
-    <div class="s" data-s="1">1 · Cancha y horario</div>
-    <div class="s" data-s="2">2 · Tus datos</div>
-    <div class="s" data-s="3">3 · Confirmación</div>
-  </div>
-  <div class="card wizard-card"><div class="card-body p-4">
-    <div id="alerta" class="alert alert-danger d-none"></div>
-
-    <!-- Paso 1 -->
-    <div id="paso1">
-      <h5 class="mb-3">Tipo de cancha</h5>
-      <div class="row g-3 mb-4" id="tipos"></div>
-      <div id="bloque-fecha" class="mb-4 d-none">
-        <label class="form-label fw-semibold" for="fecha">Fecha</label>
-        <input type="date" id="fecha" class="form-control" style="max-width:240px">
-      </div>
-      <div id="bloque-horas" class="d-none">
-        <h5 class="mb-2">Horarios</h5>
-        <div class="small text-muted mb-2"><span class="badge bg-success">Verde</span> disponible · <span class="badge bg-danger">Rojo</span> ocupado</div>
-        <div id="horas" class="d-flex flex-wrap gap-2"></div>
-      </div>
-      <div class="text-end mt-4"><button class="btn btn-success btn-lg" id="p1-sig" disabled>Continuar</button></div>
-    </div>
-
-    <!-- Paso 2 -->
-    <div id="paso2" class="d-none">
-      <h5 class="mb-3">Tus datos</h5>
-      <form id="form-datos" class="row g-3" novalidate>
-        <div class="col-md-6"><label class="form-label" for="nombre">Nombre</label><input class="form-control" id="nombre" required minlength="2" maxlength="60" autocomplete="given-name"></div>
-        <div class="col-md-6"><label class="form-label" for="apellido">Apellido</label><input class="form-control" id="apellido" required minlength="2" maxlength="60" autocomplete="family-name"></div>
-        <div class="col-md-6"><label class="form-label" for="email">Email</label><input type="email" class="form-control" id="email" required autocomplete="email"></div>
-        <div class="col-md-6"><label class="form-label" for="telefono">Teléfono</label><input type="tel" class="form-control" id="telefono" required pattern="[\d\s()+\-]{6,20}" autocomplete="tel"></div>
-        <div class="col-12 d-flex justify-content-between mt-4">
-          <button type="button" class="btn btn-outline-secondary" id="p2-volver">Volver</button>
-          <button type="submit" class="btn btn-success btn-lg">Continuar</button>
-        </div>
-      </form>
-    </div>
-
-    <!-- Paso 3 -->
-    <div id="paso3" class="d-none">
-      <h5 class="mb-3">Resumen de tu reserva</h5>
-      <div class="card bg-light border-0"><div class="card-body">
-        <dl class="row resumen mb-0" id="resumen"></dl>
-      </div></div>
-      <div class="d-flex flex-wrap gap-2 justify-content-between mt-4">
-        <button class="btn btn-outline-secondary" id="p3-volver">Volver</button>
-        <button class="btn btn-outline-danger" id="p3-cancelar">Cancelar</button>
-        <button class="btn btn-success btn-lg" id="p3-confirmar">Confirmar Reserva</button>
-      </div>
-    </div>
-
-    <!-- Éxito -->
-    <div id="exito" class="d-none text-center py-4">
-      <div class="display-3">✅</div>
-      <h4 class="mt-2">¡Reserva confirmada!</h4>
-      <p class="text-muted" id="exito-det"></p>
-      <a href="/" class="btn btn-success">Volver al inicio</a>
-    </div>
-  </div></div>
-</main>
+</section>
 
 <script src="/js/common.js"></script>
-<script src="/js/wizard.js"></script>
+<script src="/js/home.js"></script>
 </body>
 </html>
