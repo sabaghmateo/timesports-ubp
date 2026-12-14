@@ -205,3 +205,42 @@ test('no se puede cancelar un turno que ya pasó', async () => {
     VALUES (?, 1, 1, '2020-01-01', 25000, 5000, 'confirmada')`).run(uid).lastInsertRowid);
   assert.equal((await call('POST', `/api/reservas/${id}/cancelar`, null, ck)).status, 400);
 });
+
+test('panel: ficha completa de la reserva y caja = dinero realmente cobrado', async () => {
+  const { db } = require('../src/db');
+  const f = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10);
+  const login = await call('POST', '/api/auth/login', { email: 'admin@test.local', password: 'Admin1234!' });
+  const ck = login.cookie;
+  const post = async (n, tipo, h, alt) => (await call('POST', '/api/reservas', { tipo, fecha: f, id_horario: h,
+    cliente: cli(n), contacto_alt: alt }, await sesion(n))).body.reserva;
+
+  const señada = await post(700, 'F5', 1, { nombre: 'Rosa Paz', telefono: '351 000-1111' });   // 20%
+  const total = await post(701, 'F5', 2);                                                     // 100%
+  const cancelada = await post(702, 'F9', 1);                                                 // se cancela
+  const otra = await post(703, 'F7', 1);                                                      // 20%
+  await call('POST', `/api/reservas/${total.id}/pagar-saldo`, null, await sesion(701));
+  await call('POST', `/api/reservas/${cancelada.id}/cancelar`, null, await sesion(702));
+
+  const g = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body;
+  const a = g.celdas['5A|10:00'];
+  assert.equal(a.estado_pago, 'senia');
+  assert.deepEqual([a.nombre, a.apellido, a.email, a.telefono], ['Juan', 'Perez700', 'j700@x.com', '3511234567']);
+  assert.deepEqual([a.contacto_alt_nombre, a.contacto_alt_telefono], ['Rosa Paz', '351 000-1111']);
+  assert.deepEqual([a.monto_total, a.senia_abonada, a.saldo_restante], [25000, 5000, 20000]);
+  const b = g.celdas['5A|11:00'];
+  assert.equal(b.estado_pago, 'total');
+  assert.deepEqual([b.monto_total, b.senia_abonada, b.saldo_restante, b.cobrado], [25000, 5000, 0, 25000]);
+  assert.equal(b.contacto_alt_nombre, null);
+  assert.equal(g.celdas['9A|10:00'], null);                       // cancelada: libre
+
+  // Totales por cancha: 5A = 5.000 (señada 10:00) + 25.000 (pagada 11:00); 7A = seña de la F7 (20% de su precio vigente)
+  assert.equal(g.totales['5A'], 30000); assert.equal(g.totales['5B'], 0); assert.equal(g.totales['7A'], otra.monto_senia);
+  assert.equal(g.total_general, 30000 + otra.monto_senia);
+
+  // Contraste independiente contra la tabla de pagos (reservas no canceladas de ese día)
+  const caja = db.prepare(`SELECT COALESCE(SUM(p.monto),0) AS t FROM pagos p JOIN reservas r ON r.id = p.id_reserva
+    WHERE r.fecha = ? AND r.estado != 'cancelada' AND p.estado = 'aprobado'`).get(f).t;
+  assert.equal(g.total_general, caja);
+  assert.equal(Object.values(g.totales).reduce((x, y) => x + y, 0), g.total_general);
+  assert.ok(señada && otra);
+});

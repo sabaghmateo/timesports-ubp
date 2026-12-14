@@ -101,6 +101,7 @@ const SELECT_RESERVA = `
   SELECT r.id, r.fecha, r.precio, r.monto_senia, r.pagado_total, r.estado, r.expira_en, r.id_usuario,
          r.contacto_alt_nombre, r.contacto_alt_telefono,
          COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.id_reserva = r.id AND p.concepto = 'senia' AND p.estado = 'aprobado'), 0) AS senia_abonada,
+         COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.id_reserva = r.id AND p.estado = 'aprobado'), 0) AS total_cobrado,
          c.codigo AS cancha, c.tipo, h.hora_inicio, h.hora_fin,
          u.nombre, u.apellido, u.email, u.telefono
   FROM reservas r
@@ -170,10 +171,13 @@ function registrarPreferencia(idReserva, concepto, monto, mpPreferenceId) {
 }
 
 /**
- * Lo efectivamente cobrado de una reserva: seña abonada + saldo si está pagado.
- * La seña de una reserva cancelada se pierde (no se devuelve).
+ * Dinero efectivamente ingresado en caja por una reserva: suma de sus pagos aprobados
+ * (seña 20% + saldo 80% si ya se abonó). Se toma de la tabla `pagos`, no de un cálculo.
  */
-const cobrado = (r) => r.senia_abonada + (r.pagado_total ? r.precio - r.monto_senia : 0);
+const cobrado = (r) => r.total_cobrado;
+
+/** Estado de pago para el panel: 'pendiente' (sin seña), 'senia' (20%) o 'total' (100%). */
+const estadoPago = (r) => (r.pagado_total ? 'total' : r.senia_abonada > 0 ? 'senia' : 'pendiente');
 
 function grilla(fecha) {
   if (!fechaValida(fecha)) throw new HttpError(400, 'Fecha inválida');
@@ -189,8 +193,14 @@ function grilla(fecha) {
   for (const c of canchas) for (const h of horarios) {
     const r = porCelda.get(`${c.codigo}|${h.hora_inicio}`);
     celdas[`${c.codigo}|${h.hora_inicio}`] = r
-      ? { id: r.id, estado: r.estado, cliente: `${r.nombre} ${r.apellido}`, email: r.email, telefono: r.telefono,
-          precio: r.precio, cobrado: cobrado(r), pagado_total: r.pagado_total }
+      ? {
+          id: r.id, estado: r.estado, estado_pago: estadoPago(r), pagado_total: r.pagado_total,
+          cancha: r.cancha, tipo: r.tipo, fecha: r.fecha, hora_inicio: r.hora_inicio, hora_fin: r.hora_fin,
+          cliente: `${r.nombre} ${r.apellido}`, nombre: r.nombre, apellido: r.apellido, email: r.email, telefono: r.telefono,
+          contacto_alt_nombre: r.contacto_alt_nombre, contacto_alt_telefono: r.contacto_alt_telefono,
+          precio: r.precio, monto_total: r.monto_total, monto_senia: r.monto_senia,
+          senia_abonada: r.senia_abonada, saldo_restante: r.saldo_restante, cobrado: cobrado(r),
+        }
       : null;
   }
   return {
