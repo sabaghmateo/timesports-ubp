@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { db } = require('../db');
 const R = require('../reservas');
 const mp = require('../mp');
-const { emitir, requerirLogin } = require('../auth');
+const { requerirLogin } = require('../auth');
 const { wrap, HttpError } = require('../util');
 const { limpiarCliente } = require('../validar');
 
@@ -12,27 +12,20 @@ const publica = (r) => ({
 });
 
 /** Crea la reserva. Con Mercado Pago configurado queda pendiente_pago y devuelve la URL de pago. */
-router.post('/', wrap(async (req, res) => {
+router.post('/', requerirLogin, wrap(async (req, res) => {
   const { tipo, fecha, id_horario, cancha_preferida } = req.body || {};
   const datos = limpiarCliente(req.body.cliente);
 
-  // Integridad referencial: toda reserva pertenece a un usuario.
-  let usuarioId;
-  if (req.usuario) {
-    usuarioId = req.usuario.id;
-  } else {
-    const u = db.prepare('SELECT id FROM usuarios WHERE email = ?').get(datos.email);
-    usuarioId = u ? u.id : Number(db.prepare(`INSERT INTO usuarios (nombre, apellido, email, telefono, rol)
-      VALUES (?,?,?,?, 'cliente')`).run(datos.nombre, datos.apellido, datos.email, datos.telefono).lastInsertRowid);
-  }
+  // Integridad referencial: toda reserva pertenece a un usuario con sesión iniciada.
+  const usuarioId = req.usuario.id;
 
   const pago = mp.habilitado();
   const r = R.crear({
     usuarioId, tipo: String(tipo), fecha: String(fecha), idHorario: Number(id_horario),
     canchaPreferida: cancha_preferida, pagoInmediato: !pago,
   });
-  // Los datos del formulario del cliente logueado actualizan su perfil si cambiaron.
-  if (req.usuario) db.prepare('UPDATE usuarios SET nombre=?, apellido=?, telefono=? WHERE id=?')
+  // Los datos del formulario actualizan el perfil si cambiaron.
+  db.prepare('UPDATE usuarios SET nombre=?, apellido=?, telefono=? WHERE id=?')
     .run(datos.nombre, datos.apellido, datos.telefono, usuarioId);
 
   if (!pago) return res.status(201).json({ reserva: publica(R.obtener(r.id)), pago: null });

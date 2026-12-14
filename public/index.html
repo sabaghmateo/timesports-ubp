@@ -11,10 +11,7 @@
 <section id="home" class="hero">
   <nav class="hero-nav" aria-label="Principal">
     <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">⚽</span><span>Time<b>sports</b></span></a>
-    <ul class="hero-links">
-      <li><a href="/login.html">Admin</a></li>
-      <li><a href="/login.html?next=/mis-reservas.html">Usuario</a></li>
-    </ul>
+    <ul class="hero-links" id="nav-links"></ul>
   </nav>
   <div class="hero-center">
     <h1>De la pantalla<br>al <span>césped.</span></h1>
@@ -22,6 +19,20 @@
     <button class="btn-reservar" id="btn-iniciar">Haga su reserva</button>
   </div>
 </section>
+
+<!-- AVISO: requiere sesión -->
+<dialog id="dlg-login" class="tw-dialog" aria-labelledby="dlg-titulo">
+  <div class="tw-dialog-body">
+    <span class="brand-icon" aria-hidden="true" style="width:52px;height:52px;font-size:1.6rem;margin:0 auto;display:grid;place-items:center;border-radius:16px;background:linear-gradient(135deg,#22e07a,#12b85e);color:#04140c">🔒</span>
+    <h2 id="dlg-titulo">Iniciá sesión para reservar</h2>
+    <p>Para hacer tu reserva primero tenés que ingresar o crear tu cuenta en Timesports. Es rápido.</p>
+    <div class="vstack gap-2">
+      <a class="btn-tw" href="/login.html">Ingresar</a>
+      <a class="btn-tw-ghost" href="/login.html?modo=registro">Crear cuenta</a>
+      <button type="button" class="btn-tw-ghost" id="dlg-cerrar" style="border-color:transparent;color:rgba(255,255,255,.6)">Ahora no</button>
+    </div>
+  </div>
+</dialog>
 
 <!-- WIZARD -->
 <main id="wizard" class="container py-4 d-none">

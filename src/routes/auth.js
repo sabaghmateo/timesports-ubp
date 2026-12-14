@@ -5,7 +5,7 @@ const { emitir, COOKIE } = require('../auth');
 const { wrap, HttpError } = require('../util');
 const { limpiarCliente } = require('../validar');
 
-const destino = (rol) => (rol === 'admin' ? '/admin.html' : '/mis-reservas.html');
+const destino = () => '/';
 
 router.post('/registro', wrap((req, res) => {
   const c = limpiarCliente(req.body);

@@ -31,8 +31,16 @@ async function init() {
     ['nombre', 'apellido', 'email', 'telefono'].forEach((k) => ($(k).value = estado.usuario[k] === '-' ? '' : estado.usuario[k]));
     $('email').readOnly = true;
   }
-  $('btn-iniciar').onclick = mostrarWizard;
-  if (location.hash === '#reservar') mostrarWizard();
+  const dlg = $('dlg-login');
+  $('dlg-cerrar').onclick = () => dlg.close();
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // clic en el fondo
+  if (estado.usuario && estado.usuario.rol === 'admin') $('btn-iniciar').textContent = 'Ver reservas';
+  $('btn-iniciar').onclick = () => {
+    if (!estado.usuario) return dlg.showModal();                          // sin sesión: no avanza
+    if (estado.usuario.rol === 'admin') return (location.href = '/admin.html');
+    mostrarWizard();
+  };
+  if (location.hash === '#reservar') $('btn-iniciar').click();
 }
 
 function elegirTipo(t) {

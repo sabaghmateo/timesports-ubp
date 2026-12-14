@@ -21,7 +21,17 @@ async function call(method, url, body, cookie) {
 }
 const cli = (n) => ({ nombre: 'Juan', apellido: 'Perez' + n, email: `j${n}@x.com`, telefono: '3511234567' });
 const fechaFutura = () => { const d = new Date(Date.now() + 5 * 864e5); return d.toISOString().slice(0, 10); };
-const reservar = (n, fecha, tipo = 'F5', h = 3) => call('POST', '/api/reservas', { tipo, fecha, id_horario: h, cliente: cli(n) });
+const sesiones = new Map();
+async function sesion(n) {
+  if (!sesiones.has(n)) sesiones.set(n, call('POST', '/api/auth/registro', { ...cli(n), password: 'password123' }).then((r) => r.cookie));
+  return sesiones.get(n);
+}
+const reservar = async (n, fecha, tipo = 'F5', h = 3) =>
+  call('POST', '/api/reservas', { tipo, fecha, id_horario: h, cliente: cli(n) }, await sesion(n));
+
+test('reservar sin sesión => 401', async () => {
+  assert.equal((await call('POST', '/api/reservas', { tipo: 'F5', fecha: fechaFutura(), id_horario: 3, cliente: cli(999) })).status, 401);
+});
 
 test('fecha pasada rechazada', async () => {
   const r = await reservar(0, '2020-01-01');
@@ -53,11 +63,11 @@ test('admin: grilla, totales, precio histórico, cancelación', async () => {
   const f = new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10);
   assert.equal((await call('GET', '/api/admin/grilla?fecha=' + f)).status, 401);
   const login = await call('POST', '/api/auth/login', { email: 'admin@test.local', password: 'Admin1234!' });
-  assert.equal(login.body.rol, 'admin'); assert.equal(login.body.redirect, '/admin.html');
+  assert.equal(login.body.rol, 'admin'); assert.equal(login.body.redirect, '/');
   const ck = login.cookie;
 
   const cl = await call('POST', '/api/auth/registro', { ...cli(77), password: 'password123' });
-  assert.equal(cl.body.redirect, '/mis-reservas.html');
+  assert.equal(cl.body.redirect, '/');
   assert.equal((await call('GET', '/api/admin/grilla?fecha=' + f, null, cl.cookie)).status, 403);
 
   const r1 = await reservar(50, f, 'F7', 2);

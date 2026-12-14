@@ -1,49 +1,92 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acceso · Timesports</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="/css/app.css" rel="stylesheet"><title>Ingresar</title></head>
-<body><nav class="navbar navbar-expand bg-white shadow-sm px-3 mb-4"><a class="navbar-brand fw-bold text-success" href="/">⚽ Canchas UBP</a><ul class="navbar-nav ms-auto" id="nav-links"></ul></nav>
-<div class="container" style="max-width:480px">
-  <div class="card wizard-card"><div class="card-body p-4">
-    <ul class="nav nav-pills nav-fill mb-3">
-      <li class="nav-item"><button class="nav-link active" id="t-login" type="button">Ingresar</button></li>
-      <li class="nav-item"><button class="nav-link" id="t-reg" type="button">Crear cuenta</button></li>
-    </ul>
-    <div id="alerta" class="alert alert-danger d-none"></div>
-    <form id="f-login">
-      <div class="mb-3"><label class="form-label" for="l-email">Email</label><input type="email" class="form-control" id="l-email" required autocomplete="email"></div>
-      <div class="mb-3"><label class="form-label" for="l-pass">Contraseña</label><input type="password" class="form-control" id="l-pass" required autocomplete="current-password"></div>
-      <button class="btn btn-success w-100">Ingresar</button>
+  <link href="/css/app.css" rel="stylesheet">
+</head>
+<body class="auth-body">
+<header class="topbar">
+  <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">⚽</span><span>Time<b>sports</b></span></a>
+  <ul class="hero-links"><li><a href="/">← Volver</a></li></ul>
+</header>
+
+<main class="auth-wrap">
+  <section class="glass">
+    <span class="kicker" id="kicker">Usuario</span>
+    <h1 id="titulo">Bienvenido</h1>
+    <p class="lead-sm" id="sub">Ingresá o creá tu cuenta para reservar tu cancha.</p>
+
+    <div class="seg" id="seg" role="tablist">
+      <button type="button" id="t-login" class="activo" role="tab">Ingresar</button>
+      <button type="button" id="t-reg" role="tab">Crear cuenta</button>
+    </div>
+    <div id="alerta" class="alert alert-danger d-none" role="alert"></div>
+
+    <form id="f-login" class="vstack gap-3">
+      <div><label for="l-email">EMAIL</label><input type="email" class="form-control" id="l-email" placeholder="tu@email.com" required autocomplete="email"></div>
+      <div><label for="l-pass">CONTRASEÑA</label><input type="password" class="form-control" id="l-pass" placeholder="••••••••" required autocomplete="current-password"></div>
+      <button class="btn-tw mt-2" type="submit">Ingresar</button>
     </form>
-    <form id="f-reg" class="d-none">
+
+    <form id="f-reg" class="vstack gap-3 d-none">
       <div class="row g-2">
-        <div class="col-6"><label class="form-label" for="r-nombre">Nombre</label><input class="form-control" id="r-nombre" required minlength="2"></div>
-        <div class="col-6"><label class="form-label" for="r-apellido">Apellido</label><input class="form-control" id="r-apellido" required minlength="2"></div>
+        <div class="col-6"><label for="r-nombre">NOMBRE</label><input class="form-control" id="r-nombre" required minlength="2" maxlength="60" autocomplete="given-name"></div>
+        <div class="col-6"><label for="r-apellido">APELLIDO</label><input class="form-control" id="r-apellido" required minlength="2" maxlength="60" autocomplete="family-name"></div>
       </div>
-      <div class="my-2"><label class="form-label" for="r-email">Email</label><input type="email" class="form-control" id="r-email" required></div>
-      <div class="mb-2"><label class="form-label" for="r-tel">Teléfono</label><input type="tel" class="form-control" id="r-tel" required pattern="[\d\s()+\-]{6,20}"></div>
-      <div class="mb-3"><label class="form-label" for="r-pass">Contraseña (mín. 8)</label><input type="password" class="form-control" id="r-pass" required minlength="8" autocomplete="new-password"></div>
-      <button class="btn btn-success w-100">Crear cuenta</button>
+      <div><label for="r-email">EMAIL</label><input type="email" class="form-control" id="r-email" placeholder="tu@email.com" required autocomplete="email"></div>
+      <div><label for="r-tel">TELÉFONO</label><input type="tel" class="form-control" id="r-tel" required pattern="[\d\s()+\-]{6,20}" autocomplete="tel"></div>
+      <div><label for="r-pass">CONTRASEÑA (MÍN. 8)</label><input type="password" class="form-control" id="r-pass" required minlength="8" autocomplete="new-password"></div>
+      <button class="btn-tw mt-2" type="submit">Crear cuenta</button>
     </form>
-  </div></div>
-</div>
+
+    <p class="auth-foot" id="foot"></p>
+  </section>
+</main>
+
 <script src="/js/common.js"></script>
 <script>
 const $ = (i) => document.getElementById(i);
-cargarNav();
+const q = new URLSearchParams(location.search);
+const esAdmin = q.get('rol') === 'admin';
+
 const alerta = (m) => { $('alerta').textContent = m || ''; $('alerta').classList.toggle('d-none', !m); };
 function modo(reg) {
   $('f-login').classList.toggle('d-none', reg); $('f-reg').classList.toggle('d-none', !reg);
-  $('t-login').classList.toggle('active', !reg); $('t-reg').classList.toggle('active', reg); alerta('');
+  $('t-login').classList.toggle('activo', !reg); $('t-reg').classList.toggle('activo', reg);
+  $('t-login').setAttribute('aria-selected', String(!reg)); $('t-reg').setAttribute('aria-selected', String(reg));
+  alerta('');
 }
-$('t-login').onclick = () => modo(false); $('t-reg').onclick = () => modo(true);
-// Solo se acepta un destino interno (evita open redirect).
-function ir(r) {
-  const n = new URLSearchParams(location.search).get('next');
-  location.href = r.rol === 'cliente' && n && /^\/[^\/\\]/.test(n) ? n : r.redirect;
+$('t-login').onclick = () => modo(false);
+$('t-reg').onclick = () => modo(true);
+
+if (esAdmin) { // acceso de administrador: sin registro
+  $('kicker').textContent = 'Administrador';
+  $('titulo').textContent = 'Acceso administrador';
+  $('sub').textContent = 'Ingresá con tus credenciales para gestionar las reservas.';
+  $('seg').classList.add('d-none');
+  $('foot').innerHTML = '¿Sos cliente? <a href="/login.html">Ingresá como usuario</a>';
+} else {
+  $('foot').innerHTML = '¿Sos administrador? <a href="/login.html?rol=admin">Acceso admin</a>';
+  if (q.get('modo') === 'registro') modo(true);
 }
-async function enviar(url, body) { try { ir(await api(url, { method: 'POST', body })); } catch (e) { alerta(e.message); } }
-$('f-login').onsubmit = (e) => { e.preventDefault(); enviar('/api/auth/login', { email: $('l-email').value, password: $('l-pass').value }); };
-$('f-reg').onsubmit = (e) => { e.preventDefault(); enviar('/api/auth/registro', {
-  nombre: $('r-nombre').value, apellido: $('r-apellido').value, email: $('r-email').value, telefono: $('r-tel').value, password: $('r-pass').value }); };
-</script></body></html>
+
+// Si ya hay sesión, no tiene sentido ver el login.
+api('/api/auth/yo').then((r) => { if (r.usuario) location.replace('/'); });
+
+// Tras ingresar o registrarse siempre se vuelve a la portada.
+async function enviar(form, url, body) {
+  const btn = form.querySelector('button[type=submit]');
+  btn.disabled = true; alerta('');
+  try { await api(url, { method: 'POST', body }); location.href = '/'; }
+  catch (e) { alerta(e.message); btn.disabled = false; }
+}
+$('f-login').onsubmit = (e) => { e.preventDefault();
+  enviar(e.target, '/api/auth/login', { email: $('l-email').value, password: $('l-pass').value }); };
+$('f-reg').onsubmit = (e) => { e.preventDefault();
+  enviar(e.target, '/api/auth/registro', { nombre: $('r-nombre').value, apellido: $('r-apellido').value,
+    email: $('r-email').value, telefono: $('r-tel').value, password: $('r-pass').value }); };
+</script>
+</body>
+</html>
