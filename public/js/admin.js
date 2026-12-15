@@ -31,7 +31,7 @@ async function cargarGrilla() {
         if (!r) { h += `<td class="cel libre${pasado}${sep}" aria-label="${c.codigo} ${hr.hora_inicio} libre"></td>`; return; }
         h += `<td class="cel res ${clase(r)}${pasado}${sep}" tabindex="0" role="button" data-id="${r.id}" data-k="${c.codigo}|${hr.hora_inicio}"
               aria-label="${esc(c.codigo + ' ' + hr.hora_inicio + ' ' + r.cliente + ', ' + PAGO[estadoDe(r)])}">
-              <span>${esc(r.apellido)}</span><small>${estadoDe(r) === 'total' ? '100%' : '20%'}</small></td>`;
+              <span>${esc(r.apellido)}</span><small>${estadoDe(r) === 'total' ? '100%' : r.porcentaje_senia + '%'}</small></td>`;
       });
       h += '</tr>';
     }
@@ -144,8 +144,18 @@ $('f-precios').onsubmit = async (e) => {
 
 /* ---------- Dirección del complejo ---------- */
 async function cargarDireccion() {
-  try { $('direccion').value = (await api('/api/configuracion')).direccion; } catch { /* se muestra vacío */ }
+  try { const c = await api('/api/configuracion'); $('direccion').value = c.direccion; $('porcentaje-senia').value = c.porcentaje_senia; } catch { /* se muestra vacío */ }
 }
+$('f-senia').onsubmit = async (e) => {
+  e.preventDefault();
+  const b = e.target.querySelector('button'); b.disabled = true;
+  try {
+    const r = await api('/api/admin/configuracion', { method: 'PUT', body: { porcentaje_senia: Number($('porcentaje-senia').value) } });
+    $('porcentaje-senia').value = r.porcentaje_senia;
+    $('ok-senia').textContent = 'Porcentaje de seña guardado ✔'; setTimeout(() => ($('ok-senia').textContent = ''), 3000);
+  } catch (err) { alerta(err.message); }
+  b.disabled = false;
+};
 $('f-direccion').onsubmit = async (e) => {
   e.preventDefault();
   const b = e.target.querySelector('button'); b.disabled = true;

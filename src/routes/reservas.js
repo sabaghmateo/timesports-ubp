@@ -12,7 +12,7 @@ const publica = async (r) => ({
   estado: r.estado, pasada: r.pasada,
   // Plazos: la seña vence en expira_en (solo pendiente_pago); el saldo online puede pagarse hasta limite_saldo.
   expira_en: r.estado === 'pendiente_pago' ? r.expira_en : null, limite_saldo: r.limite_saldo, saldo_vencido: r.saldo_vencido,
-  precio: r.precio, monto_total: r.monto_total, monto_senia: r.monto_senia, senia_abonada: r.senia_abonada,
+  porcentaje_senia: r.porcentaje_senia, precio: r.precio, monto_total: r.monto_total, monto_senia: r.monto_senia, senia_abonada: r.senia_abonada,
   saldo_restante: r.saldo_restante, pagado_total: r.pagado_total,
   nombre: r.nombre, apellido: r.apellido, email: r.email, telefono: r.telefono,
   contacto_alt_nombre: r.contacto_alt_nombre, contacto_alt_telefono: r.contacto_alt_telefono,
@@ -44,7 +44,7 @@ router.post('/', requerirLogin, wrap(async (req, res) => {
   try {
     const pref = await mp.crearPreferencia({
       idReserva: r.id, concepto: 'senia', monto: r.monto_senia, cliente: datos, expiraEn: r.expira_en,
-      titulo: `Seña ${R.PORCENTAJE_SENIA}% - Cancha ${r.cancha} - ${r.fecha} ${r.hora_inicio}`,
+      titulo: `Seña ${r.porcentaje_senia}% - Cancha ${r.cancha} - ${r.fecha} ${r.hora_inicio}`,
     });
     await R.registrarPreferencia(r.id, 'senia', r.monto_senia, pref.id);
     res.status(201).json({ reserva: await publica(await R.obtener(r.id)), pago: { url: pref.url } });
@@ -89,7 +89,7 @@ router.post('/:id/calendario', requerirLogin, wrap(async (req, res) => {
   }
 }));
 
-// Pagar el saldo restante (80%). Simulado en local; con Mercado Pago devuelve la URL de pago.
+// Pagar el saldo restante. Simulado en local; con Mercado Pago devuelve la URL de pago.
 router.post('/:id/pagar-saldo', requerirLogin, wrap(async (req, res) => {
   const r = await propia(req);
   if (r.estado !== 'confirmada') throw new HttpError(409, 'Solo se puede pagar el saldo de una reserva confirmada');
@@ -104,7 +104,7 @@ router.post('/:id/pagar-saldo', requerirLogin, wrap(async (req, res) => {
   try {
     const pref = await mp.crearPreferencia({
       idReserva: r.id, concepto: 'saldo', monto: r.saldo_restante, cliente: r,
-      titulo: `Saldo ${100 - R.PORCENTAJE_SENIA}% - Cancha ${r.cancha} - ${r.fecha} ${r.hora_inicio}`,
+      titulo: `Saldo ${100 - r.porcentaje_senia}% - Cancha ${r.cancha} - ${r.fecha} ${r.hora_inicio}`,
       expiraEn: r.limite_saldo,   // Mercado Pago tampoco acepta el pago pasado el límite
     });
     await R.registrarPreferencia(r.id, 'saldo', r.saldo_restante, pref.id);

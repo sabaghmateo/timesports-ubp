@@ -1,6 +1,5 @@
 const $ = (id) => document.getElementById(id);
 const NOMBRE_TIPO = { F5: 'Fútbol 5', F7: 'Fútbol 7', F9: 'Fútbol 9' };
-const PORC_SENIA = 20;
 let reservas = [];
 let aCancelar = null;
 
@@ -19,7 +18,7 @@ function badge(r) {
   return r.pagado_total ? '<span class="badge-e total">Pagada Total</span>' : '<span class="badge-e confirmada">Confirmada</span>';
 }
 
-/** Plazos con cuenta regresiva: seña (15 min) para reservas pendientes y saldo (hasta 2 h antes) para las señadas. */
+/** Plazos con cuenta regresiva: seña para reservas pendientes y saldo (hasta 2 h antes) para las señadas. */
 function plazo(r, act) {
   if (!act) return '';
   if (r.estado === 'pendiente_pago' && r.expira_en)
@@ -62,8 +61,8 @@ function tarjeta(r) {
     </div>
     <div class="res-montos">
       <div class="res-monto"><span>Precio total</span><strong>${money(r.monto_total)}</strong></div>
-      <div class="res-monto ${r.senia_abonada ? 'ok' : ''}"><span>Seña abonada (${PORC_SENIA}%)</span><strong>${money(r.senia_abonada)}</strong></div>
-      <div class="res-monto ${saldoClase}"><span>Saldo pendiente (${100 - PORC_SENIA}%)</span><strong>${r.estado === 'cancelada' ? '—' : money(r.saldo_restante)}</strong></div>
+      <div class="res-monto ${r.senia_abonada ? 'ok' : ''}"><span>Seña abonada (${r.porcentaje_senia}%)</span><strong>${money(r.senia_abonada)}</strong></div>
+      <div class="res-monto ${saldoClase}"><span>Saldo pendiente (${100 - r.porcentaje_senia}%)</span><strong>${r.estado === 'cancelada' ? '—' : money(r.saldo_restante)}</strong></div>
     </div>
     ${plazo(r, act)}
     ${acciones.length ? `<div class="res-acciones">${acciones.join('')}</div>` : ''}
@@ -108,7 +107,7 @@ function abrirCancelar(id) {
   aCancelar = reservas.find((r) => r.id === id);
   if (!aCancelar) return;
   $('dlg-c-msg').textContent = aCancelar.senia_abonada > 0
-    ? `Si cancelas la reserva, perderás el monto abonado en concepto de seña (${PORC_SENIA}%) y no se realizará devolución. ¿Deseas cancelar de todas formas?`
+    ? `Si cancelas la reserva, perderás el monto abonado en concepto de seña (${aCancelar.porcentaje_senia}%) y no se realizará devolución. ¿Deseas cancelar de todas formas?`
     : '¿Deseas cancelar esta reserva? El turno quedará libre para otros usuarios.';
   $('dlg-c-si').textContent = aCancelar.senia_abonada > 0 ? 'Sí, cancelar y perder seña' : 'Sí, cancelar reserva';
   $('dlg-cancelar').showModal();

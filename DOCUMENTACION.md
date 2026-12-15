@@ -75,7 +75,7 @@ Turnos de 1 hora, de 10:00 a 23:00.
 2. **Horario:** disponibilidad calculada por el servidor en tiempo real.
    - 🟢 **Verde:** queda al menos una cancha libre de esa categoría.
    - 🔴 **Rojo:** las tres canchas están ocupadas.
-3. **Confirmación:** datos de contacto (con contacto alternativo opcional), resumen con precio total y **seña del 20 %**, y redirección al pago.
+3. **Confirmación:** datos de contacto (con contacto alternativo opcional), resumen con precio total y **seña (20 % por defecto, editable)**, y redirección al pago.
 
 ### Asignación automática y concurrencia
 
@@ -85,7 +85,7 @@ Turnos de 1 hora, de 10:00 a 23:00.
 
 ### Seña y saldo
 
-- **Seña = 20 %** del precio (`PORCENTAJE_SENIA`), cobrada al confirmar. El **saldo (80 %)** se paga después.
+- **Seña = % configurable** (por defecto 20 %, `configuracion_complejo.porcentaje_senia`, editable en el panel de administrador), cobrada al confirmar. El **saldo** (resto) se paga después. Las reservas existentes conservan su seña.
 - El precio se guarda en la reserva al momento de reservar (**precio histórico**).
 
 ### Vista "Mis Reservas"
@@ -150,7 +150,7 @@ pagos(id, id_reserva → reservas, concepto[senia|saldo], monto,
 
 Implementada en `src/mp.js` sobre la API REST de **Preferences** (`POST /checkout/preferences`), sin SDK.
 
-1. **Preferencia dinámica:** al confirmar, el servidor crea una preferencia por el monto de la **seña (20 %)**. Lleva `external_reference = "<idReserva>:senia"` (o `:saldo`), `back_urls` y `notification_url` derivadas de `BASE_URL`, y vencimiento alineado con la retención del turno.
+1. **Preferencia dinámica:** al confirmar, el servidor crea una preferencia por el monto de la **seña**. Lleva `external_reference = "<idReserva>:senia"` (o `:saldo`), `back_urls` y `notification_url` derivadas de `BASE_URL`, y vencimiento alineado con la retención del turno.
 2. **Sandbox:** con un token `TEST-...` se usa `sandbox_init_point` y las **cuentas de prueba** (comprador/vendedor) de Mercado Pago; el flujo es idéntico al productivo.
 3. **Retorno automático:** con `BASE_URL` en `https` se activa `auto_return=approved` y el comprador vuelve a `https://timesports-ubp.site/resultado.html`.
 4. **Confirmación segura:** tanto al volver como por **webhook** (`POST /api/mp/webhook`), el servidor **consulta el pago a la API de Mercado Pago** (no confía en parámetros del navegador), valida referencia y monto y recién entonces pasa la reserva a `confirmada`. Pago rechazado → `cancelada`.

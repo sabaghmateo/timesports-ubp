@@ -36,7 +36,7 @@ npm start                 # http://localhost:3000
 - **Precio histórico:** cada reserva guarda el precio vigente al reservar; cambiar precios solo afecta reservas nuevas.
 - **Integridad:** toda reserva tiene `id_usuario`, `id_cancha` e `id_horario` con clave foránea. Si alguien reserva sin cuenta, se crea un usuario sin contraseña (se puede activar luego registrándose con el mismo email).
 - **Estados:** `pendiente_pago` → `confirmada` / `cancelada`. Una reserva pendiente retiene el turno `MINUTOS_RETENCION` (15 por defecto) y luego se libera sola.
-- **Seña 20% / saldo 80%:** al confirmar se cobra una seña del 20% (`PORCENTAJE_SENIA` en `src/reservas.js`). La reserva guarda `precio` (total histórico), `monto_senia` y `pagado_total`; cada cobro queda en la tabla `pagos` (concepto `senia` o `saldo`, con un índice único que impide cobrar dos veces lo mismo). Desde **Reservas** el cliente paga el saldo restante.
+- **Seña configurable / saldo:** al confirmar se cobra una seña (20% por defecto; el administrador la cambia desde su panel y se guarda en `configuracion_complejo.porcentaje_senia`; solo afecta reservas nuevas). La reserva guarda `precio` (total histórico), `monto_senia` y `pagado_total`; cada cobro queda en la tabla `pagos` (concepto `senia` o `saldo`, con un índice único que impide cobrar dos veces lo mismo). Desde **Reservas** el cliente paga el saldo restante.
 - **Cancelación:** el cliente puede cancelar turnos que aún no comenzaron; el turno se libera y la **seña no se devuelve** (queda registrada en `pagos`).
 - **Recaudación:** el panel suma lo efectivamente cobrado (seña abonada + saldo si está pagado) de las reservas no canceladas del día.
 

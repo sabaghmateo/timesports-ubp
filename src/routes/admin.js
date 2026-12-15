@@ -21,15 +21,25 @@ router.post('/google/sincronizar', wrap(async (req, res) => {
   res.json(await gcal.sincronizarDia(fecha));
 }));
 
-// Dirección del complejo: se usa como ubicación de los eventos de Google Calendar (cliente y complejo).
+// Configuración del complejo (dirección y % de seña, cada uno opcional). La dirección se usa como ubicación de los eventos de Google Calendar (cliente y complejo).
 router.put('/configuracion', wrap(async (req, res) => {
-  const d = (req.body || {}).direccion;
-  if (typeof d !== 'string') throw new HttpError(400, 'Dirección inválida');
-  const direccion = d.replace(/\s+/g, ' ').trim();
-  if (direccion.length > 200) throw new HttpError(400, 'La dirección no puede superar los 200 caracteres');
-  await db.prepare(`INSERT INTO configuracion_complejo (clave, valor) VALUES ('direccion', ?)
-                    ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`).run(direccion);
-  res.json({ nombre: process.env.COMPLEJO_NOMBRE || 'Timesports', direccion: await gcal.direccion() });
+  const { direccion: d, porcentaje_senia: p } = req.body || {};
+  if (d === undefined && p === undefined) throw new HttpError(400, 'Sin datos');
+  let direccion, pct;
+  if (d !== undefined) {
+    if (typeof d !== 'string') throw new HttpError(400, 'Dirección inválida');
+    direccion = d.replace(/\s+/g, ' ').trim();
+    if (direccion.length > 200) throw new HttpError(400, 'La dirección no puede superar los 200 caracteres');
+  }
+  if (p !== undefined) {
+    pct = typeof p === 'string' && /^\d+$/.test(p.trim()) ? Number(p) : p;
+    if (!Number.isInteger(pct) || pct < 1 || pct > 100) throw new HttpError(400, 'El porcentaje de seña debe ser un número entero entre 1 y 100');
+  }
+  const guardar = db.prepare(`INSERT INTO configuracion_complejo (clave, valor) VALUES (?, ?)
+                              ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`);
+  if (direccion !== undefined) await guardar.run('direccion', direccion);
+  if (pct !== undefined) await guardar.run('porcentaje_senia', String(pct));   // solo rige para reservas nuevas
+  res.json({ nombre: process.env.COMPLEJO_NOMBRE || 'Timesports', direccion: await gcal.direccion(), porcentaje_senia: await R.porcentajeSenia() });
 }));
 
 router.get('/precios', wrap(async (_req, res) =>

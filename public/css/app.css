@@ -449,3 +449,12 @@ table.g th.g2 b { font-size:.95rem; color:#fff; }
 
 .dir-form { display: flex; gap: .6rem; flex-wrap: wrap; }
 .dir-form .form-control { flex: 1 1 18rem; }
+
+/* Páginas legales y pie discreto */
+.legal { max-width: 46rem; }
+.legal h1 { margin-bottom: .25rem; }
+.legal h2 { font-size: 1.15rem; margin-top: 1.75rem; color: var(--verde-cesped); }
+.legal p { color: rgba(255,255,255,.82); line-height: 1.65; }
+.legal-foot { text-align: center; padding: 1.25rem 1rem 1.75rem; font-size: .8rem; color: rgba(255,255,255,.45); }
+.legal-foot a { color: rgba(255,255,255,.55); text-decoration: none; }
+.legal-foot a:hover { color: #fff; text-decoration: underline; }

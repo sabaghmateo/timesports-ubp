@@ -45,8 +45,8 @@ CREATE TABLE IF NOT EXISTS reservas ( -- Relacion N a 1 usuarios,canchas y horar
   id_horario    INTEGER NOT NULL REFERENCES horarios(id),
   fecha         TEXT NOT NULL,                   -- 'YYYY-MM-DD'
   precio        INTEGER NOT NULL,                -- monto total histórico al momento de reservar
-  monto_senia   INTEGER NOT NULL DEFAULT 0,      -- seña obligatoria (20% del total)
-  pagado_total  INTEGER NOT NULL DEFAULT 0 CHECK (pagado_total IN (0,1)), -- 1 = saldo (80%) ya abonado
+  monto_senia   INTEGER NOT NULL DEFAULT 0,      -- seña obligatoria (porcentaje vigente al reservar)
+  pagado_total  INTEGER NOT NULL DEFAULT 0 CHECK (pagado_total IN (0,1)), -- 1 = saldo ya abonado
   estado        TEXT NOT NULL CHECK (estado IN ('pendiente_pago','confirmada','cancelada')),
   expira_en     BIGINT,                          -- epoch ms; solo para pendiente_pago (plazo de la seña)
   contacto_alt_nombre   TEXT,                    -- contacto alternativo (opcional)
@@ -96,3 +96,5 @@ CREATE TABLE IF NOT EXISTS configuracion_complejo (
   valor TEXT NOT NULL DEFAULT ''
 );
 INSERT INTO configuracion_complejo (clave, valor) VALUES ('direccion', '') ON CONFLICT DO NOTHING;
+-- Porcentaje de sena (entero 1-100) que se cobra al reservar; lo edita el administrador.
+INSERT INTO configuracion_complejo (clave, valor) VALUES ('porcentaje_senia', '20') ON CONFLICT DO NOTHING;

@@ -2,12 +2,20 @@ const { db, tx } = require('./db');
 const { ahoraLocal, fechaValida, turnoPasado, epochLocal, idValido, HttpError } = require('./util');
 const gcal = require('./gcal');
 
-const PORCENTAJE_SENIA = 20; // % del total que se abona al reservar; el resto es saldo
-const calcSenia = (total) => Math.round((total * PORCENTAJE_SENIA) / 100);
+const PORCENTAJE_SENIA_DEFECTO = 20;
+/** % de seña vigente (configuracion_complejo.porcentaje_senia, editable por el administrador). */
+async function porcentajeSenia() {
+  const f = await db.prepare("SELECT valor FROM configuracion_complejo WHERE clave = 'porcentaje_senia'").get();
+  const n = f ? Number(f.valor) : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : PORCENTAJE_SENIA_DEFECTO;
+}
+const calcSenia = (total, pct) => Math.round((total * pct) / 100);
+/** % con el que se creó una reserva (derivado de sus montos guardados: no cambia si el administrador lo modifica después). */
+const porcentajeDe = (r) => (r.precio > 0 ? Math.round((r.monto_senia * 100) / r.precio) : PORCENTAJE_SENIA_DEFECTO);
 
 // Reglas de pago (configurables por entorno):
 //  - La seña debe acreditarse dentro de MINUTOS_RETENCION (15) desde que se inicia la reserva; si no, el turno se libera.
-//  - El saldo (80%) puede abonarse online hasta HORAS_LIMITE_SALDO (2) horas antes del inicio del turno.
+//  - El saldo restante puede abonarse online hasta HORAS_LIMITE_SALDO (2) horas antes del inicio del turno.
 const minutosRetencion = () => Number(process.env.MINUTOS_RETENCION) || 15;
 const horasLimiteSaldo = () => Number(process.env.HORAS_LIMITE_SALDO) || 2;
 /** Instante límite (epoch ms) para pagar el saldo de un turno. */
@@ -67,10 +75,11 @@ async function previsualizar(tipo, fecha, idHorario) {
   const libres = await canchasLibres(tipo, fecha, h.id);
   if (!libres.length) throw new HttpError(409, 'Ese horario ya no está disponible');
   const precio = await precioDe(tipo);
-  const senia = calcSenia(precio);
+  const pct = await porcentajeSenia();
+  const senia = calcSenia(precio, pct);
   return {
     cancha: libres[0].codigo, precio, horario: h,
-    porcentaje_senia: PORCENTAJE_SENIA, monto_senia: senia, saldo_restante: precio - senia,
+    porcentaje_senia: pct, monto_senia: senia, saldo_restante: precio - senia,
     minutos_retencion: minutosRetencion(), horas_limite_saldo: horasLimiteSaldo(), limite_saldo: limiteSaldo(fecha, h.hora_inicio),
   };
 }
@@ -94,7 +103,7 @@ async function crear({ usuarioId, tipo, fecha, idHorario, canchaPreferida, pagoI
     if (!libres.length) throw new HttpError(409, 'Ese horario se acaba de ocupar. Elegí otro.');
     const cancha = libres.find((c) => c.codigo === canchaPreferida) || libres[0];
     const precio = await precioDe(tipo);
-    const senia = calcSenia(precio);
+    const senia = calcSenia(precio, await porcentajeSenia());
     const estado = pagoInmediato ? 'confirmada' : 'pendiente_pago';
     const expira = pagoInmediato ? null : Date.now() + minutos * 60000;
     const info = await db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, pagado_total,
@@ -128,6 +137,7 @@ function conPago(r) {
   return {
     ...r,
     pagado_total: pagadoTotal,
+    porcentaje_senia: porcentajeDe(r),
     monto_total: r.precio,
     saldo_restante: pagadoTotal ? 0 : r.precio - r.monto_senia,
     pasada: turnoPasado(r.fecha, r.hora_inicio),
@@ -198,11 +208,11 @@ async function registrarPreferencia(idReserva, concepto, monto, mpPreferenceId) 
 
 /**
  * Dinero efectivamente ingresado en caja por una reserva: suma de sus pagos aprobados
- * (seña 20% + saldo 80% si ya se abonó). Se toma de la tabla `pagos`, no de un cálculo.
+ * (seña + saldo si ya se abonó). Se toma de la tabla `pagos`, no de un cálculo.
  */
 const cobrado = (r) => r.total_cobrado;
 
-/** Estado de pago para el panel (solo reservas confirmadas): 'senia' (20%) o 'total' (100%). */
+/** Estado de pago para el panel (solo reservas confirmadas): 'senia' o 'total' (100%). */
 const estadoPago = (r) => (r.pagado_total ? 'total' : 'senia');
 
 async function grilla(fecha) {
@@ -224,7 +234,7 @@ async function grilla(fecha) {
           cancha: r.cancha, tipo: r.tipo, fecha: r.fecha, hora_inicio: r.hora_inicio, hora_fin: r.hora_fin,
           cliente: `${r.nombre} ${r.apellido}`, nombre: r.nombre, apellido: r.apellido, email: r.email, telefono: r.telefono,
           contacto_alt_nombre: r.contacto_alt_nombre, contacto_alt_telefono: r.contacto_alt_telefono,
-          precio: r.precio, monto_total: r.monto_total, monto_senia: r.monto_senia,
+          porcentaje_senia: r.porcentaje_senia, precio: r.precio, monto_total: r.monto_total, monto_senia: r.monto_senia,
           senia_abonada: r.senia_abonada, saldo_restante: r.saldo_restante, cobrado: cobrado(r),
         }
       : null;
@@ -237,6 +247,6 @@ async function grilla(fecha) {
 }
 
 module.exports = {
-  PORCENTAJE_SENIA, calcSenia, disponibilidad, previsualizar, crear, obtener, deUsuario, cancelar,
+  porcentajeSenia, porcentajeDe, calcSenia, disponibilidad, previsualizar, crear, obtener, deUsuario, cancelar,
   registrarPago, registrarPreferencia, grilla, precioDe, liberarVencidas, limiteSaldo, minutosRetencion, horasLimiteSaldo,
 };
