@@ -1,28 +1,37 @@
 const { db, tx } = require('./db');
-const { ahoraLocal, fechaValida, turnoPasado, HttpError } = require('./util');
+const { ahoraLocal, fechaValida, turnoPasado, epochLocal, idValido, HttpError } = require('./util');
+const gcal = require('./gcal');
 
 const PORCENTAJE_SENIA = 20; // % del total que se abona al reservar; el resto es saldo
 const calcSenia = (total) => Math.round((total * PORCENTAJE_SENIA) / 100);
 
+// Reglas de pago (configurables por entorno):
+//  - La seña debe acreditarse dentro de MINUTOS_RETENCION (15) desde que se inicia la reserva; si no, el turno se libera.
+//  - El saldo (80%) puede abonarse online hasta HORAS_LIMITE_SALDO (2) horas antes del inicio del turno.
+const minutosRetencion = () => Number(process.env.MINUTOS_RETENCION) || 15;
+const horasLimiteSaldo = () => Number(process.env.HORAS_LIMITE_SALDO) || 2;
+/** Instante límite (epoch ms) para pagar el saldo de un turno. */
+const limiteSaldo = (fecha, horaInicio) => epochLocal(fecha, horaInicio) - horasLimiteSaldo() * 3600000;
+
 const ACTIVA = `(r.estado = 'confirmada' OR (r.estado = 'pendiente_pago' AND r.expira_en > ?))`;
 
 /** Cancela las reservas pendientes cuyo plazo de pago venció (libera el turno). */
-function liberarVencidas() {
-  db.prepare(`UPDATE reservas SET estado = 'cancelada'
+async function liberarVencidas() {
+  await db.prepare(`UPDATE reservas SET estado = 'cancelada'
               WHERE estado = 'pendiente_pago' AND expira_en <= ?`).run(Date.now());
 }
 
-function precioDe(tipo) {
-  const t = db.prepare('SELECT precio FROM tipos_cancha WHERE codigo = ?').get(tipo);
+async function precioDe(tipo) {
+  const t = await db.prepare('SELECT precio FROM tipos_cancha WHERE codigo = ?').get(tipo);
   if (!t) throw new HttpError(400, 'Tipo de cancha inválido');
   return t.precio;
 }
 
 /** Horarios de un tipo/fecha con cantidad de canchas libres. */
-function disponibilidad(tipo, fecha) {
+async function disponibilidad(tipo, fecha) {
   if (!fechaValida(fecha)) throw new HttpError(400, 'Fecha inválida');
-  liberarVencidas();
-  const rows = db.prepare(`
+  await liberarVencidas();
+  const rows = await db.prepare(`
     SELECT h.id, h.hora_inicio, h.hora_fin,
       (SELECT COUNT(*) FROM canchas c WHERE c.tipo = ? AND NOT EXISTS (
          SELECT 1 FROM reservas r WHERE r.id_cancha = c.id AND r.fecha = ? AND r.id_horario = h.id AND ${ACTIVA}
@@ -42,26 +51,27 @@ function canchasLibres(tipo, fecha, idHorario) {
     ORDER BY c.letra`).all(tipo, fecha, idHorario, Date.now());
 }
 
-function validarTurno(tipo, fecha, idHorario) {
+async function validarTurno(tipo, fecha, idHorario) {
   if (!['F5', 'F7', 'F9'].includes(tipo)) throw new HttpError(400, 'Tipo de cancha inválido');
   if (!fechaValida(fecha)) throw new HttpError(400, 'Fecha inválida');
-  const h = db.prepare('SELECT * FROM horarios WHERE id = ?').get(idHorario);
+  const h = idValido(idHorario) && await db.prepare('SELECT * FROM horarios WHERE id = ?').get(idHorario);
   if (!h) throw new HttpError(400, 'Horario inválido');
   if (turnoPasado(fecha, h.hora_inicio)) throw new HttpError(400, 'No se puede reservar un turno pasado');
   return h;
 }
 
-/** Vista previa: qué cancha se asignaría hoy y cómo se divide el pago. */
-function previsualizar(tipo, fecha, idHorario) {
-  const h = validarTurno(tipo, fecha, idHorario);
-  liberarVencidas();
-  const libres = canchasLibres(tipo, fecha, h.id);
+/** Vista previa: qué cancha se asignaría hoy, cómo se divide el pago y los plazos que rigen la reserva. */
+async function previsualizar(tipo, fecha, idHorario) {
+  const h = await validarTurno(tipo, fecha, idHorario);
+  await liberarVencidas();
+  const libres = await canchasLibres(tipo, fecha, h.id);
   if (!libres.length) throw new HttpError(409, 'Ese horario ya no está disponible');
-  const precio = precioDe(tipo);
+  const precio = await precioDe(tipo);
   const senia = calcSenia(precio);
   return {
     cancha: libres[0].codigo, precio, horario: h,
     porcentaje_senia: PORCENTAJE_SENIA, monto_senia: senia, saldo_restante: precio - senia,
+    minutos_retencion: minutosRetencion(), horas_limite_saldo: horasLimiteSaldo(), limite_saldo: limiteSaldo(fecha, h.hora_inicio),
   };
 }
 
@@ -73,32 +83,33 @@ function registrarPagoTx(idReserva, concepto, monto, { estado, proveedor, mpPaym
 /**
  * Crea la reserva de forma atómica.
  * pagoInmediato (modo simulado): la seña se da por aprobada y la reserva queda confirmada.
- * Si no, queda pendiente_pago hasta que Mercado Pago apruebe la seña.
+ * Si no, queda pendiente_pago hasta que Mercado Pago apruebe la seña (plazo: MINUTOS_RETENCION).
  */
-function crear({ usuarioId, tipo, fecha, idHorario, canchaPreferida, pagoInmediato, contactoAlt = {} }) {
-  const h = validarTurno(tipo, fecha, idHorario);
-  const minutos = Number(process.env.MINUTOS_RETENCION) || 15;
-  return tx(() => {
-    liberarVencidas();
-    const libres = canchasLibres(tipo, fecha, h.id);
+async function crear({ usuarioId, tipo, fecha, idHorario, canchaPreferida, pagoInmediato, contactoAlt = {} }) {
+  const h = await validarTurno(tipo, fecha, idHorario);
+  const minutos = minutosRetencion();
+  const reserva = await tx(async () => {
+    await liberarVencidas();
+    const libres = await canchasLibres(tipo, fecha, h.id);
     if (!libres.length) throw new HttpError(409, 'Ese horario se acaba de ocupar. Elegí otro.');
     const cancha = libres.find((c) => c.codigo === canchaPreferida) || libres[0];
-    const precio = precioDe(tipo);
+    const precio = await precioDe(tipo);
     const senia = calcSenia(precio);
     const estado = pagoInmediato ? 'confirmada' : 'pendiente_pago';
     const expira = pagoInmediato ? null : Date.now() + minutos * 60000;
-    const info = db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, pagado_total,
+    const info = await db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, pagado_total,
                                estado, expira_en, contacto_alt_nombre, contacto_alt_telefono)
-                             VALUES (?,?,?,?,?,?,0,?,?,?,?)`)
-      .run(usuarioId, cancha.id, h.id, fecha, precio, senia, estado, expira, contactoAlt.nombre || null, contactoAlt.telefono || null);
-    const id = Number(info.lastInsertRowid);
-    if (pagoInmediato) registrarPagoTx(id, 'senia', senia, { estado: 'aprobado', proveedor: 'simulado' });
-    return obtener(id);
+                             VALUES (?,?,?,?,?,?,0,?,?,?,?) RETURNING id`)
+      .get(usuarioId, cancha.id, h.id, fecha, precio, senia, estado, expira, contactoAlt.nombre || null, contactoAlt.telefono || null);
+    if (pagoInmediato) await registrarPagoTx(info.id, 'senia', senia, { estado: 'aprobado', proveedor: 'simulado' });
+    return obtener(info.id);
   });
+  if (reserva.estado === 'confirmada') gcal.alConfirmar(reserva.id);   // Google Calendar del complejo (sin bloquear)
+  return reserva;
 }
 
 const SELECT_RESERVA = `
-  SELECT r.id, r.fecha, r.precio, r.monto_senia, r.pagado_total, r.estado, r.expira_en, r.id_usuario,
+  SELECT r.id, r.fecha, r.precio, r.monto_senia, r.pagado_total, r.estado, r.expira_en, r.id_usuario, r.google_event_id,
          r.contacto_alt_nombre, r.contacto_alt_telefono,
          COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.id_reserva = r.id AND p.concepto = 'senia' AND p.estado = 'aprobado'), 0) AS senia_abonada,
          COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.id_reserva = r.id AND p.estado = 'aprobado'), 0) AS total_cobrado,
@@ -109,65 +120,80 @@ const SELECT_RESERVA = `
   JOIN horarios h ON h.id = r.id_horario
   JOIN usuarios u ON u.id = r.id_usuario`;
 
-/** Agrega los campos derivados de pago a una fila de reserva. */
+/** Agrega los campos derivados de pago y los plazos a una fila de reserva. */
 function conPago(r) {
   if (!r) return r;
   const pagadoTotal = !!r.pagado_total;
+  const limite = limiteSaldo(r.fecha, r.hora_inicio);
   return {
     ...r,
     pagado_total: pagadoTotal,
     monto_total: r.precio,
     saldo_restante: pagadoTotal ? 0 : r.precio - r.monto_senia,
     pasada: turnoPasado(r.fecha, r.hora_inicio),
+    limite_saldo: limite,                                  // epoch ms: hasta cuándo se puede pagar el saldo online
+    saldo_vencido: !pagadoTotal && Date.now() > limite,
   };
 }
 
-const obtener = (id) => conPago(db.prepare(SELECT_RESERVA + ' WHERE r.id = ?').get(id));
-const deUsuario = (uid) =>
-  db.prepare(SELECT_RESERVA + ' WHERE r.id_usuario = ? ORDER BY r.fecha DESC, h.hora_inicio DESC').all(uid).map(conPago);
+async function obtener(id) {
+  if (!idValido(Number(id))) return undefined;
+  return conPago(await db.prepare(SELECT_RESERVA + ' WHERE r.id = ?').get(Number(id)));
+}
+async function deUsuario(uid) {
+  await liberarVencidas();   // una seña vencida deja de verse como "pendiente"
+  return (await db.prepare(SELECT_RESERVA + ' WHERE r.id_usuario = ? ORDER BY r.fecha DESC, h.hora_inicio DESC').all(uid)).map(conPago);
+}
 
 /** Cancela la reserva. La seña abonada NO se devuelve (queda registrada en pagos). */
-function cancelar(id) {
-  return tx(() => {
-    const r = obtener(id);
+async function cancelar(id) {
+  const antes = await obtener(id);
+  const r = await tx(async () => {
+    const r = await obtener(id);
     if (!r) throw new HttpError(404, 'Reserva inexistente');
     if (r.estado === 'cancelada') return r;
-    db.prepare(`UPDATE reservas SET estado = 'cancelada', expira_en = NULL WHERE id = ?`).run(id);
+    await db.prepare(`UPDATE reservas SET estado = 'cancelada', expira_en = NULL WHERE id = ?`).run(id);
     return obtener(id);
   });
+  if (antes && antes.estado !== 'cancelada') gcal.alCancelar(id);   // elimina los eventos de Google Calendar
+  return r;
 }
 
 /**
  * Registra un pago aprobado (seña o saldo). Idempotente: si el concepto ya estaba
  * cobrado devuelve la reserva sin cambios (los webhooks pueden repetirse).
+ * No aplica el límite de 2 h del saldo: un pago iniciado a tiempo en Mercado Pago debe acreditarse igual.
  */
-function registrarPago(idReserva, concepto, { proveedor = 'simulado', mpPaymentId = null, monto } = {}) {
-  return tx(() => {
-    const r = obtener(idReserva);
+async function registrarPago(idReserva, concepto, { proveedor = 'simulado', mpPaymentId = null, monto } = {}) {
+  const antes = await obtener(idReserva);
+  const r = await tx(async () => {
+    const r = await obtener(idReserva);
     if (!r) throw new HttpError(404, 'Reserva inexistente');
     if (concepto === 'senia') {
       if (r.senia_abonada > 0) return r;
       // Si venció la retención y el turno ya lo tomó otro, el índice único rechaza la reactivación.
       try {
-        db.prepare(`UPDATE reservas SET estado = 'confirmada', expira_en = NULL WHERE id = ?`).run(idReserva);
+        await db.prepare(`UPDATE reservas SET estado = 'confirmada', expira_en = NULL WHERE id = ?`).run(idReserva);
       } catch {
         console.error(`[pagos] Seña aprobada pero el turno de la reserva ${idReserva} ya está ocupado. Requiere reembolso manual.`);
         throw new HttpError(409, 'El turno ya no está disponible; se requiere reembolso');
       }
-      registrarPagoTx(idReserva, 'senia', monto ?? r.monto_senia, { estado: 'aprobado', proveedor, mpPaymentId });
+      await registrarPagoTx(idReserva, 'senia', monto ?? r.monto_senia, { estado: 'aprobado', proveedor, mpPaymentId });
     } else if (concepto === 'saldo') {
       if (r.estado !== 'confirmada') throw new HttpError(409, 'Solo se puede pagar el saldo de una reserva confirmada');
       if (r.pagado_total) return r;
-      registrarPagoTx(idReserva, 'saldo', monto ?? r.saldo_restante, { estado: 'aprobado', proveedor, mpPaymentId });
-      db.prepare('UPDATE reservas SET pagado_total = 1 WHERE id = ?').run(idReserva);
+      await registrarPagoTx(idReserva, 'saldo', monto ?? r.saldo_restante, { estado: 'aprobado', proveedor, mpPaymentId });
+      await db.prepare('UPDATE reservas SET pagado_total = 1 WHERE id = ?').run(idReserva);
     } else throw new HttpError(400, 'Concepto de pago inválido');
     return obtener(idReserva);
   });
+  if (concepto === 'senia' && r.estado === 'confirmada' && (!antes || antes.estado !== 'confirmada')) gcal.alConfirmar(idReserva);
+  return r;
 }
 
 /** Guarda una preferencia de Mercado Pago pendiente (para conciliarla con el webhook). */
-function registrarPreferencia(idReserva, concepto, monto, mpPreferenceId) {
-  registrarPagoTx(idReserva, concepto, monto, { estado: 'pendiente', proveedor: 'mercadopago', mpPreferenceId });
+async function registrarPreferencia(idReserva, concepto, monto, mpPreferenceId) {
+  await registrarPagoTx(idReserva, concepto, monto, { estado: 'pendiente', proveedor: 'mercadopago', mpPreferenceId });
 }
 
 /**
@@ -179,13 +205,13 @@ const cobrado = (r) => r.total_cobrado;
 /** Estado de pago para el panel (solo reservas confirmadas): 'senia' (20%) o 'total' (100%). */
 const estadoPago = (r) => (r.pagado_total ? 'total' : 'senia');
 
-function grilla(fecha) {
+async function grilla(fecha) {
   if (!fechaValida(fecha)) throw new HttpError(400, 'Fecha inválida');
-  liberarVencidas();
-  const canchas = db.prepare(`SELECT id, codigo, tipo FROM canchas
+  await liberarVencidas();
+  const canchas = await db.prepare(`SELECT id, codigo, tipo FROM canchas
     ORDER BY CASE tipo WHEN 'F5' THEN 1 WHEN 'F7' THEN 2 ELSE 3 END, letra`).all();
-  const horarios = db.prepare('SELECT id, hora_inicio, hora_fin FROM horarios ORDER BY hora_inicio').all();
-  const reservas = db.prepare(SELECT_RESERVA + ` WHERE r.fecha = ? AND r.estado = 'confirmada'`).all(fecha).map(conPago);
+  const horarios = await db.prepare('SELECT id, hora_inicio, hora_fin FROM horarios ORDER BY hora_inicio').all();
+  const reservas = (await db.prepare(SELECT_RESERVA + ` WHERE r.fecha = ? AND r.estado = 'confirmada'`).all(fecha)).map(conPago);
   const porCelda = new Map(reservas.map((r) => [`${r.cancha}|${r.hora_inicio}`, r]));
   const celdas = {};
   const totales = Object.fromEntries(canchas.map((c) => [c.codigo, 0]));
@@ -212,5 +238,5 @@ function grilla(fecha) {
 
 module.exports = {
   PORCENTAJE_SENIA, calcSenia, disponibilidad, previsualizar, crear, obtener, deUsuario, cancelar,
-  registrarPago, registrarPreferencia, grilla, precioDe,
+  registrarPago, registrarPreferencia, grilla, precioDe, liberarVencidas, limiteSaldo, minutosRetencion, horasLimiteSaldo,
 };

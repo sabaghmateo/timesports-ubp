@@ -1,0 +1,189 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { iniciar } = require('./_helpers');
+
+let t, gcal, db;
+const esperar = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+
+// googleapis simulado: registra cada llamada a Calendar y reparte ids de evento.
+const llamadas = [];
+let seq = 0;
+const falso = {
+  auth: {
+    OAuth2: class {
+      generateAuthUrl(o) { return 'https://accounts.google.com/o/oauth2/v2/auth?state=' + encodeURIComponent(o.state) + '&scope=' + encodeURIComponent(o.scope.join(' ')); }
+      async getToken(code) { return { tokens: code === 'sin-refresh' ? {} : { refresh_token: 'rt-secreto-' + code } }; }
+      setCredentials(c) { this.cred = c; }
+    },
+    JWT: class { constructor(o) { this.o = o; } },
+  },
+  calendar: ({ auth }) => ({
+    events: {
+      insert: async (p) => { const id = 'ev' + ++seq; llamadas.push(['insert', p.calendarId, id, p.requestBody, auth]); return { data: { id } }; },
+      update: async (p) => { llamadas.push(['update', p.calendarId, p.eventId, p.requestBody, auth]); return { data: { id: p.eventId } }; },
+      delete: async (p) => { llamadas.push(['delete', p.calendarId, p.eventId, null, auth]); return {}; },
+    },
+  }),
+};
+const evento = (id) => db.prepare('SELECT google_event_id AS u, google_event_admin_id AS a FROM reservas WHERE id = ?').get(id);
+const cuentaServicio = JSON.stringify({ client_email: 'sa@proy.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n' });
+
+test.before(async () => {
+  t = await iniciar({ BASE_URL: 'https://timesports-ubp.site', COMPLEJO_DIRECCION: 'Av. Siempre Viva 742, Córdoba' });
+  gcal = require('../src/gcal'); db = require('../src/db').db;
+  gcal._inyectar(falso);
+});
+test.after(() => t.cerrar());
+
+const conGoogle = (on) => Object.assign(process.env, on
+  ? { GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_CALENDAR_ID: 'complejo@group.calendar.google.com', GOOGLE_SERVICE_ACCOUNT_JSON: cuentaServicio }
+  : { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', GOOGLE_CALENDAR_ID: '', GOOGLE_SERVICE_ACCOUNT_JSON: '' });
+
+test('sin credenciales: degradación elegante con enlace de respaldo y sin llamadas a Google', async () => {
+  conGoogle(false);
+  const r = await t.reservar(1, t.dias(3));
+  assert.equal(r.status, 201);
+  assert.match(r.body.reserva.calendar_link, /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE/);
+  assert.equal(new URL(r.body.reserva.calendar_link).searchParams.get('location'), 'Av. Siempre Viva 742, Córdoba');
+  const ck = await t.sesion(1);
+  const c = await t.call('POST', `/api/reservas/${r.body.reserva.id}/calendario`, null, ck);
+  assert.equal(c.body.modo, 'enlace');
+  assert.equal((await t.call('GET', '/api/google/estado', null, ck)).body.habilitado, false);
+  assert.match((await t.call('GET', '/api/google/conectar', null, ck)).location, /gcal=sin_config/);
+  const adm = await t.admin();
+  assert.equal((await t.call('GET', '/api/admin/google', null, adm)).body.habilitado, false);
+  assert.equal((await t.call('POST', '/api/admin/google/sincronizar', {}, adm)).status, 503);
+  await esperar();
+  assert.equal(llamadas.length, 0);
+});
+
+test('el enlace de respaldo solo aparece en reservas confirmadas y es solo del dueño', async () => {
+  const f = t.dias(3);
+  const r = await t.reservar(2, f);
+  assert.equal((await t.call('POST', `/api/reservas/${r.body.reserva.id}/calendario`, null, await t.sesion(3))).status, 404);
+  await t.call('POST', `/api/reservas/${r.body.reserva.id}/cancelar`, null, await t.sesion(2));
+  assert.equal((await t.call('POST', `/api/reservas/${r.body.reserva.id}/calendario`, null, await t.sesion(2))).status, 409);
+  const mias = (await t.call('GET', '/api/reservas/mias', null, await t.sesion(2))).body.reservas;
+  assert.equal(mias[0].calendar_link, null);
+});
+
+test('administrador: confirmar crea el evento en el calendario del complejo y cancelar lo elimina', async () => {
+  conGoogle(true); llamadas.length = 0;
+  const r = await t.reservar(4, t.dias(5), 'F7', 4);
+  const id = r.body.reserva.id;
+  await esperar();
+  const ins = llamadas.find((l) => l[0] === 'insert');
+  assert.ok(ins, 'se creó el evento');
+  assert.equal(ins[1], 'complejo@group.calendar.google.com');
+  assert.match(ins[3].summary, /7[ABC] · Gomez4 Ana/);
+  assert.equal(ins[3].start.timeZone, 'America/Argentina/Buenos_Aires');
+  assert.equal(ins[4].o.email, 'sa@proy.iam.gserviceaccount.com');
+  assert.match(ins[4].o.key, /BEGIN PRIVATE KEY-----\nabc\n/);   // \n escapados convertidos
+  assert.equal((await evento(id)).a, ins[2]);
+
+  await t.call('POST', `/api/admin/reservas/${id}/cancelar`, null, await t.admin());
+  await esperar();
+  assert.ok(llamadas.some((l) => l[0] === 'delete' && l[2] === ins[2] && l[1] === 'complejo@group.calendar.google.com'));
+  assert.equal((await evento(id)).a, null);
+});
+
+test('administrador: sincronizar el día sube las reservas que faltaban (y es idempotente)', async () => {
+  conGoogle(false);
+  const f = t.dias(8);
+  const a = await t.reservar(5, f), b = await t.reservar(6, f);
+  await esperar();
+  assert.equal((await evento(a.body.reserva.id)).a, null);
+  conGoogle(true); llamadas.length = 0;
+  const adm = await t.admin();
+  assert.equal((await t.call('GET', '/api/admin/google', null, adm)).body.habilitado, true);
+  assert.equal((await t.call('POST', '/api/admin/google/sincronizar', { fecha: 'x' }, adm)).status, 400);
+  const s = await t.call('POST', '/api/admin/google/sincronizar', { fecha: f }, adm);
+  assert.deepEqual([s.body.pendientes, s.body.sincronizadas, s.body.errores], [2, 2, 0]);
+  assert.ok((await evento(a.body.reserva.id)).a && (await evento(b.body.reserva.id)).a);
+  const otra = await t.call('POST', '/api/admin/google/sincronizar', { fecha: f }, adm);
+  assert.equal(otra.body.pendientes, 0);
+  assert.equal((await t.call('POST', '/api/admin/google/sincronizar', { fecha: f })).status, 401);
+});
+
+test('cliente: OAuth vincula la cuenta, crea el evento con recordatorios y lo borra al cancelar', async () => {
+  conGoogle(true); llamadas.length = 0;
+  const f = t.dias(10);
+  const r = await t.reservar(7, f, 'F9', 6);
+  const id = r.body.reserva.id, ck = await t.sesion(7);
+  await esperar(); llamadas.length = 0;
+
+  // Sin vincular: pide vincular.
+  const c1 = await t.call('POST', `/api/reservas/${id}/calendario`, null, ck);
+  assert.equal(c1.body.modo, 'vincular');
+  assert.equal(c1.body.url, `/api/google/conectar?reserva=${id}`);
+
+  // Inicio del flujo OAuth: redirige a Google con estado firmado y alcance mínimo.
+  const con = await t.call('GET', c1.body.url, null, ck);
+  assert.equal(con.status, 302);
+  const u = new URL(con.location);
+  assert.equal(u.host, 'accounts.google.com');
+  assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/calendar.events');
+  const state = u.searchParams.get('state');
+
+  // Estado de otro usuario o manipulado => rechazado.
+  assert.match((await t.call('GET', `/api/google/callback?code=x&state=${state}`, null, await t.sesion(8))).location, /gcal=cancelado/);
+  assert.match((await t.call('GET', '/api/google/callback?code=x&state=basura', null, ck)).location, /gcal=error/);
+  assert.match((await t.call('GET', `/api/google/callback?error=access_denied&state=${state}`, null, ck)).location, /gcal=cancelado/);
+  assert.match((await t.call('GET', `/api/google/callback?code=sin-refresh&state=${state}`, null, ck)).location, /gcal=error/);
+
+  // Callback correcto.
+  const cb = await t.call('GET', `/api/google/callback?code=abc&state=${state}`, null, ck);
+  assert.match(cb.location, /gcal=ok/);
+  const tok = (await db.prepare('SELECT refresh_token FROM google_tokens').get()).refresh_token;
+  assert.ok(!tok.includes('rt-secreto-abc'), 'el refresh token se guarda cifrado');
+  assert.equal(gcal.descifrar(tok), 'rt-secreto-abc');
+  assert.equal((await t.call('GET', '/api/google/estado', null, ck)).body.vinculado, true);
+
+  const ins = llamadas.find((l) => l[0] === 'insert' && l[1] === 'primary');
+  assert.ok(ins);
+  assert.match(ins[3].summary, /Fútbol 9 - Cancha 9[ABC]/);
+  assert.equal(ins[3].location, 'Av. Siempre Viva 742, Córdoba');
+  assert.equal(ins[3].start.dateTime, `${f}T15:00:00`);
+  assert.deepEqual(ins[3].reminders.overrides.map((o) => o.minutes), [60, 1440]);
+  assert.equal(ins[4].cred.refresh_token, 'rt-secreto-abc');
+  assert.equal((await evento(id)).u, ins[2]);
+  assert.equal((await t.call('GET', '/api/reservas/mias', null, ck)).body.reservas[0].en_google_calendar, true);
+
+  // Pedir de nuevo actualiza el mismo evento (no duplica).
+  const c2 = await t.call('POST', `/api/reservas/${id}/calendario`, null, ck);
+  assert.equal(c2.body.modo, 'agendado');
+  assert.ok(llamadas.some((l) => l[0] === 'update' && l[2] === ins[2]));
+  assert.equal(llamadas.filter((l) => l[0] === 'insert' && l[1] === 'primary').length, 1);
+
+  // Cancelar elimina el evento del cliente y el del complejo.
+  llamadas.length = 0;
+  await t.call('POST', `/api/reservas/${id}/cancelar`, null, ck);
+  await esperar();
+  assert.ok(llamadas.some((l) => l[0] === 'delete' && l[1] === 'primary' && l[2] === ins[2]));
+  assert.deepEqual(await evento(id), { u: null, a: null });
+
+  assert.equal((await t.call('POST', '/api/google/desvincular', null, ck)).status, 200);
+  assert.equal((await t.call('GET', '/api/google/estado', null, ck)).body.vinculado, false);
+});
+
+test('un fallo de Google nunca bloquea reservar ni cancelar', async () => {
+  conGoogle(true);
+  const roto = { ...falso, calendar: () => ({ events: { insert: async () => { throw new Error('boom'); }, delete: async () => { throw new Error('boom'); }, update: async () => { throw new Error('boom'); } } }) };
+  gcal._inyectar(roto);
+  const log = console.error; console.error = () => {};
+  try {
+    const r = await t.reservar(9, t.dias(12), 'F5', 8);
+    assert.equal(r.status, 201);
+    await esperar();
+    assert.equal((await evento(r.body.reserva.id)).a, null);
+    assert.equal((await t.call('POST', `/api/reservas/${r.body.reserva.id}/cancelar`, null, await t.sesion(9))).status, 200);
+  } finally { console.error = log; gcal._inyectar(falso); }
+});
+
+test('cifrado de tokens: ida y vuelta y detección de manipulación', () => {
+  const c = gcal.cifrar('1//token');
+  assert.notEqual(c, '1//token');
+  assert.equal(gcal.descifrar(c), '1//token');
+  assert.notEqual(gcal.cifrar('1//token'), c);   // IV aleatorio
+  assert.throws(() => gcal.descifrar(c.slice(0, -4) + 'AAAA'));
+});

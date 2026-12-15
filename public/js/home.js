@@ -26,18 +26,14 @@ function pintarTipos(tipos) {
 
 async function init() {
   const usuario = await cargarNav();
-  const dlg = $('dlg-login');
-  $('dlg-cerrar').onclick = () => dlg.close();
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // clic en el fondo
   if (usuario && usuario.rol === 'admin') $('btn-iniciar').textContent = 'Ver reservas';
 
   $('btn-iniciar').onclick = () => {
-    if (!usuario) return dlg.showModal();                                   // sin sesión: no avanza
     if (usuario.rol === 'admin') return (location.href = '/admin.html');
     abrirTipos();
   };
   $('tipos-volver').onclick = cerrarTipos;
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('vista-tipos').classList.contains('d-none') && !dlg.open) cerrarTipos(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('vista-tipos').classList.contains('d-none')) cerrarTipos(); });
 
   try {
     const { tipos } = await api('/api/tipos');

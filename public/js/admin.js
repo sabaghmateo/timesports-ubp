@@ -16,8 +16,13 @@ async function cargarGrilla() {
   try {
     const g = (datos = await api('/api/admin/grilla?fecha=' + $('fecha').value));
     const pasado = g.fecha < g.hoy ? ' pasado' : '';
-    let h = '<thead><tr><th class="hora">Hora</th>' +
-      g.canchas.map((c, i) => `<th class="${i % 3 === 0 && i ? 'sep' : ''}">${c.codigo}</th>`).join('') + '</tr></thead><tbody>';
+    // Encabezado en dos filas: grupo por categoría (Fútbol 5/7/9) y, debajo, cada cancha física.
+    const grupos = [...new Set(g.canchas.map((c) => c.tipo))];
+    let h = '<thead><tr><th class="hora" rowspan="2">Hora</th>' +
+      grupos.map((t, i) => `<th class="grp ${t.toLowerCase()}${i ? ' sep' : ''}" colspan="${g.canchas.filter((c) => c.tipo === t).length}">Canchas ${NOMBRE_TIPO[t] || t}</th>`).join('') +
+      '</tr><tr>' +
+      g.canchas.map((c, i) => `<th class="g2${i % 3 === 0 && i ? ' sep' : ''}" scope="col"><small>Cancha</small><b>${c.codigo}</b></th>`).join('') +
+      '</tr></thead><tbody>';
     for (const hr of g.horarios) {
       h += `<tr><td class="hora">${hr.hora_inicio}</td>`;
       g.canchas.forEach((c, i) => {
@@ -163,5 +168,30 @@ $('f-precios').onsubmit = async (e) => {
   $('f-prev').onclick = () => { $('fecha').value = dia($('fecha').value, -1); cargarGrilla(); };
   $('f-next').onclick = () => { $('fecha').value = dia($('fecha').value, 1); cargarGrilla(); };
   $('f-hoy').onclick = () => { $('fecha').value = hoy; cargarGrilla(); };
-  cargarPrecios(); cargarGrilla();
+  cargarPrecios(); cargarGrilla(); iniciarGoogle();
 })();
+
+/* ---------- Pestañas: Reservas / Estadísticas ---------- */
+function mostrarTab(est) {
+  $('tab-res').classList.toggle('activo', !est); $('tab-est').classList.toggle('activo', est);
+  $('tab-res').setAttribute('aria-selected', String(!est)); $('tab-est').setAttribute('aria-selected', String(est));
+  $('vista-reservas').classList.toggle('d-none', est); $('vista-estadisticas').classList.toggle('d-none', !est);
+  document.querySelector('.fecha-ctl').classList.toggle('d-none', est);
+  if (est) cargarEstadisticas();
+}
+$('tab-res').onclick = () => mostrarTab(false);
+$('tab-est').onclick = () => mostrarTab(true);
+
+/* ---------- Google Calendar del complejo (solo si hay credenciales configuradas) ---------- */
+async function iniciarGoogle() {
+  try { if (!(await api('/api/admin/google')).habilitado) return; } catch { return; }
+  $('gcal-bar').classList.remove('d-none');
+  $('btn-gcal-sync').onclick = async () => {
+    const b = $('btn-gcal-sync'); b.disabled = true; $('gcal-msg').textContent = 'Sincronizando…';
+    try {
+      const r = await api('/api/admin/google/sincronizar', { method: 'POST', body: { fecha: $('fecha').value } });
+      $('gcal-msg').textContent = r.pendientes ? `${r.sincronizadas} de ${r.pendientes} reservas agregadas` + (r.errores ? ` (${r.errores} con error)` : '') : 'Todo el día ya estaba sincronizado';
+    } catch (e) { $('gcal-msg').textContent = e.message; }
+    b.disabled = false;
+  };
+}

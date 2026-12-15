@@ -14,9 +14,9 @@ function irA(n) {
 }
 
 async function init() {
+  // La disponibilidad es pública: se puede explorar sin sesión. Solo el administrador no reserva.
   estado.usuario = await cargarNav();
-  if (!estado.usuario) return location.replace('/login.html');
-  if (estado.usuario.rol === 'admin') return location.replace('/admin.html');
+  if (estado.usuario && estado.usuario.rol === 'admin') return location.replace('/admin.html');
 
   // Tipo de cancha recibido por la URL (?tipo=F5|F7|F9); si no es válido, a la selección.
   const codigo = (new URLSearchParams(location.search).get('tipo') || '').toUpperCase();
@@ -32,9 +32,34 @@ async function init() {
   $('ch-precio').textContent = money(t.precio);
   $('fecha').min = hoy;
 
-  ['nombre', 'apellido', 'email', 'telefono'].forEach((k) => ($(k).value = estado.usuario[k] === '-' ? '' : estado.usuario[k]));
-  $('email').readOnly = true;
+  if (estado.usuario) {
+    ['nombre', 'apellido', 'email', 'telefono'].forEach((k) => ($(k).value = estado.usuario[k] === '-' ? '' : estado.usuario[k]));
+    $('email').readOnly = true;
+  }
   irA(1);
+  if (estado.usuario && new URLSearchParams(location.search).get('retomar')) await retomar();
+}
+
+/** Tras iniciar sesión o registrarse: restaura la selección guardada y salta a la confirmación. */
+async function retomar() {
+  const p = leerPendiente();
+  history.replaceState(null, '', `/reservar.html?tipo=${estado.tipo}`);
+  if (!p || p.tipo !== estado.tipo) return;
+  limpiarPendiente();
+  if (p.fecha < $('fecha').min) return;
+  $('fecha').value = p.fecha; $('fecha-lbl').textContent = fechaLarga(p.fecha);
+  await cargarHoras();
+  const b = document.querySelector(`#horas .libre[data-id="${Number(p.horario.id)}"]`);
+  if (!b) return alerta('El horario que habías elegido ya no está disponible. Elegí otro.');
+  b.click();
+  if ($('form-datos').checkValidity()) await irAConfirmacion(); else irA(2);   // perfil completo: directo al paso final
+}
+
+/** Sin sesión: guarda la selección y ofrece iniciar sesión o registrarse. */
+function pedirCuenta() {
+  guardarPendiente({ tipo: estado.tipo, fecha: estado.fecha, horario: estado.horario });
+  $('auth-turno').textContent = `${estado.nombreTipo} · ${fechaLarga(estado.fecha)} · ${estado.horario.ini} a ${estado.horario.fin}`;
+  $('dlg-auth').showModal();
 }
 
 async function cargarHoras() {
@@ -62,25 +87,32 @@ $('fecha').addEventListener('change', () => {
   if (f && f < $('fecha').min) { $('fecha').value = ''; alerta('No se pueden reservar fechas pasadas'); estado.fecha = null; return; }
   alerta(''); $('fecha-lbl').textContent = fechaLarga(f); cargarHoras();
 });
-$('p1-sig').onclick = () => irA(2);
+$('p1-sig').onclick = () => (estado.usuario ? irA(2) : pedirCuenta());
+$('auth-cerrar').onclick = () => $('dlg-auth').close();
+$('dlg-auth').addEventListener('click', (e) => { if (e.target === $('dlg-auth')) $('dlg-auth').close(); });
 $('p2-volver').onclick = () => irA(1);
 
 $('form-datos').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   if (!f.checkValidity()) { f.classList.add('was-validated'); return; }
+  await irAConfirmacion();
+});
+
+async function irAConfirmacion() {
   estado.alt = { nombre: $('alt-nombre').value.trim(), telefono: $('alt-tel').value.trim() };
   estado.cliente = { nombre: $('nombre').value.trim(), apellido: $('apellido').value.trim(), email: $('email').value.trim(), telefono: $('telefono').value.trim() };
   try {
     const p = await api(`/api/previsualizar?tipo=${estado.tipo}&fecha=${estado.fecha}&horario=${estado.horario.id}`);
     estado.cancha = p.cancha; estado.precio = p.precio;
     estado.senia = p.monto_senia; estado.saldo = p.saldo_restante; estado.pct = p.porcentaje_senia;
+    estado.minutos = p.minutos_retencion; estado.horasSaldo = p.horas_limite_saldo; estado.limiteSaldo = p.limite_saldo;
     pintarResumen(); irA(3);
   } catch (err) {
     if (err.status === 409) { irA(1); cargarHoras(); }
     alerta(err.message);
   }
-});
+}
 
 function pintarResumen() {
   const c = estado.cliente, a = estado.alt || {};
@@ -109,6 +141,24 @@ function pintarResumen() {
         <p class="pago-nota">El saldo se abona después desde <em>Reservas</em>. Si cancelás, la seña no se devuelve.</p></div>
       <div class="ticket-sec ancho"><h4>Contacto alternativo</h4><dl>${alt}</dl></div>
     </div>`;
+  pintarAviso();
+}
+
+/** Cartel destacado con las condiciones de pago, visible antes de ir a pagar. */
+function pintarAviso() {
+  const aTiempo = estado.limiteSaldo > Date.now();
+  $('aviso-pago').innerHTML = `
+    <h3><span aria-hidden="true">⚠️</span> Antes de confirmar, tené en cuenta</h3>
+    <ul>
+      <li><span class="ic" aria-hidden="true">⏱️</span><div><strong>Tenés ${estado.minutos} minutos para pagar la seña (${estado.pct}%).</strong>
+        Para confirmar la reserva es obligatorio abonar <b>${money(estado.senia)}</b> dentro de los ${estado.minutos} minutos de iniciada.
+        Si el pago no se acredita en ese plazo, <b>el turno se cancela y se libera automáticamente</b>.</div></li>
+      <li><span class="ic" aria-hidden="true">💳</span><div><strong>El saldo (${100 - estado.pct}%) se paga hasta ${estado.horasSaldo} horas antes del partido.</strong>
+        ${aTiempo
+          ? `Deberás abonar <b>${money(estado.saldo)}</b> desde <em>Mis Reservas</em> como máximo el <b>${esc(fechaHoraLarga(estado.limiteSaldo))}</b> (o en el complejo, según corresponda).`
+          : `Como el turno comienza en menos de ${estado.horasSaldo} horas, el saldo de <b>${money(estado.saldo)}</b> se abona en el complejo.`}</div></li>
+      <li class="no-reembolso"><span class="ic" aria-hidden="true">🚫</span><div><strong>La seña no es reembolsable</strong> si cancelás la reserva.</div></li>
+    </ul>`;
 }
 
 $('p3-volver').onclick = () => irA(2);
@@ -128,9 +178,12 @@ $('p3-confirmar').onclick = async () => {
     const v = r.reserva;
     $('exito-det').textContent = `${estado.nombreTipo} - Cancha ${v.cancha} · ${fechaLarga(v.fecha)} · ${v.hora_inicio}`;
     $('exito-pago').innerHTML = `Seña abonada <strong>${money(v.senia_abonada)}</strong> · Saldo pendiente <strong>${money(v.saldo_restante)}</strong>`;
+    $('exito-cal').innerHTML = v.calendar_link
+      ? `<button type="button" class="btn-tw-ghost" id="btn-gcal" style="width:auto;padding:.7rem 1.6rem">📅 Agregar a Google Calendar</button>` : '';
+    if (v.calendar_link) $('btn-gcal').onclick = (ev) => agregarACalendario(v.id, ev.currentTarget);
     irA(4);
   } catch (e) {
-    if (e.status === 401) return (location.href = '/login.html');
+    if (e.status === 401) { guardarPendiente({ tipo: estado.tipo, fecha: estado.fecha, horario: estado.horario }); return (location.href = '/login.html?volver=reservar'); }
     if (e.status === 409) { irA(1); cargarHoras(); }
     alerta(e.message);
   } finally {

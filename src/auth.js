@@ -9,6 +9,10 @@ if (!process.env.JWT_SECRET) console.warn('[aviso] JWT_SECRET no definido: usand
 
 const COOKIE = 'sesion';
 
+/** Estado firmado (anti-CSRF) para el flujo OAuth con Google; vence en 10 minutos. */
+const firmarEstado = (payload) => jwt.sign(payload, SECRET, { expiresIn: '10m' });
+const leerEstado = (token) => jwt.verify(token, SECRET);
+
 function emitir(res, usuario) {
   const token = jwt.sign({ id: usuario.id }, SECRET, { expiresIn: '7d' });
   res.cookie(COOKIE, token, {
@@ -18,12 +22,12 @@ function emitir(res, usuario) {
 }
 
 /** Adjunta req.usuario si hay sesión válida (el rol siempre se lee de la BD). */
-function cargarUsuario(req, _res, next) {
+async function cargarUsuario(req, _res, next) {
   const t = req.cookies && req.cookies[COOKIE];
   if (t) {
     try {
       const { id } = jwt.verify(t, SECRET);
-      req.usuario = db.prepare('SELECT id, nombre, apellido, email, telefono, rol FROM usuarios WHERE id = ?').get(id);
+      req.usuario = await db.prepare('SELECT id, nombre, apellido, email, telefono, rol FROM usuarios WHERE id = ?').get(Number(id));
     } catch { /* token inválido: se ignora */ }
   }
   next();
@@ -36,4 +40,4 @@ const requerirAdmin = (req, _res, next) => {
   next();
 };
 
-module.exports = { emitir, cargarUsuario, requerirLogin, requerirAdmin, COOKIE };
+module.exports = { emitir, cargarUsuario, requerirLogin, requerirAdmin, firmarEstado, leerEstado, COOKIE };

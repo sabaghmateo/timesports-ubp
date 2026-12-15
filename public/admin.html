@@ -23,8 +23,14 @@
     </div>
   </div>
 
+  <div class="adm-tabs" role="tablist" aria-label="Secciones del panel">
+    <button type="button" role="tab" id="tab-res" class="activo" aria-selected="true" aria-controls="vista-reservas">Reservas</button>
+    <button type="button" role="tab" id="tab-est" aria-selected="false" aria-controls="vista-estadisticas">Estadísticas</button>
+  </div>
+
   <div id="alerta" class="alert alert-danger d-none" role="alert"></div>
 
+<div id="vista-reservas" role="tabpanel">
   <section class="kpis" aria-label="Resumen del día">
     <button type="button" class="kpi caja kpi-click" id="kpi-caja" aria-haspopup="dialog" title="Ver desglose del día">
       <span>Total en caja del día</span><strong id="total-general">–</strong><i class="kpi-chev" aria-hidden="true">›</i>
@@ -34,6 +40,10 @@
 
   <div class="adm-grid">
     <section class="adm-card" aria-label="Grilla diaria">
+      <div id="gcal-bar" class="gcal-bar d-none">
+        <button type="button" class="icon-btn" id="btn-gcal-sync">📅 Sincronizar el día con Google Calendar</button>
+        <span id="gcal-msg" role="status"></span>
+      </div>
       <div class="leyenda-g" aria-label="Leyenda de colores">
         <span><i class="sw libre"></i>Libre</span>
         <span><i class="sw senia"></i>Señado</span>
@@ -49,6 +59,33 @@
       <div id="ok-precios" class="small mt-2" style="color:#22e07a" role="status"></div>
     </aside>
   </div>
+</div>
+
+<!-- Estadísticas -->
+<div id="vista-estadisticas" class="d-none" role="tabpanel" aria-labelledby="tab-est">
+  <section class="kpis" aria-label="Indicadores">
+    <div class="kpi"><span>Reservas confirmadas</span><strong id="e-total">–</strong><small>histórico</small></div>
+    <div class="kpi caja"><span>Cobrado hoy</span><strong id="e-hoy">–</strong><small>señas y saldos acreditados</small></div>
+    <div class="kpi"><span>Día de mayor demanda</span><strong id="e-pico">–</strong><small id="e-pico-n"></small></div>
+  </section>
+  <div class="est-grid">
+    <section class="adm-card" aria-label="Reservas por cancha">
+      <div class="est-head"><h2>Reservas por cancha</h2>
+        <div class="seg-mini" role="group" aria-label="Agrupar por">
+          <button type="button" class="activo" data-por="cancha">Por cancha</button><button type="button" data-por="categoria">Por categoría</button>
+        </div></div>
+      <div class="chart-box"><canvas id="ch-cancha" role="img" aria-label="Gráfico circular de reservas por cancha"></canvas></div>
+    </section>
+    <section class="adm-card" aria-label="Reservas por día de la semana">
+      <div class="est-head"><h2>Reservas por día de la semana</h2></div>
+      <div class="chart-box"><canvas id="ch-dias" role="img" aria-label="Gráfico de barras de reservas por día de la semana"></canvas></div>
+    </section>
+    <section class="adm-card ancho" aria-label="Ingresos mensuales">
+      <div class="est-head"><h2>Ingresos de los últimos 6 meses</h2></div>
+      <div class="chart-box"><canvas id="ch-ingresos" role="img" aria-label="Gráfico de ingresos mensuales"></canvas></div>
+    </section>
+  </div>
+</div>
 </main>
 
 <div id="tip" role="tooltip"></div>
@@ -68,7 +105,9 @@
   <div class="tw-dialog-body" id="ficha-body"></div>
 </dialog>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/admin.js"></script>
+<script src="/js/admin-stats.js"></script>
 </body>
 </html>

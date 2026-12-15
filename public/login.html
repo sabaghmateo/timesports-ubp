@@ -72,14 +72,20 @@ if (esAdmin) { // acceso de administrador: sin registro
   if (q.get('modo') === 'registro') modo(true);
 }
 
-// Si ya hay sesión, no tiene sentido ver el login.
-api('/api/auth/yo').then((r) => { if (r.usuario) location.replace('/'); });
+// Destino tras autenticarse: si venía de reservar con un turno elegido, vuelve a la confirmación; si no, a la portada.
+function destino(rol) {
+  const p = leerPendiente();
+  return rol === 'cliente' && p ? `/reservar.html?tipo=${encodeURIComponent(p.tipo)}&retomar=1` : '/';
+}
 
-// Tras ingresar o registrarse siempre se vuelve a la portada.
+// Si ya hay sesión, no tiene sentido ver el login.
+api('/api/auth/yo').then((r) => { if (r.usuario) location.replace(destino(r.usuario.rol)); });
+
+// Tras ingresar o registrarse se retoma la reserva en curso (si la hay) o se vuelve a la portada.
 async function enviar(form, url, body) {
   const btn = form.querySelector('button[type=submit]');
   btn.disabled = true; alerta('');
-  try { await api(url, { method: 'POST', body }); location.href = '/'; }
+  try { const r = await api(url, { method: 'POST', body }); location.href = destino(r.rol); }
   catch (e) { alerta(e.message); btn.disabled = false; }
 }
 $('f-login').onsubmit = (e) => { e.preventDefault();

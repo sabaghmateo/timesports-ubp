@@ -2,7 +2,7 @@
 
 Sistema web para reservar canchas de Fútbol 5, 7 y 9 (3 canchas físicas por tipo: A, B, C), con panel de administración y pago por Mercado Pago (Checkout Pro).
 
-**Stack:** Node.js ≥ 22.5 (probado en 24) · Express · SQLite (`node:sqlite`, integrado en Node, sin instalar ningún motor de base de datos) · Bootstrap 5.
+**Stack:** Node.js ≥ 22.5 (probado en 24) · Express · PostgreSQL (Supabase en producción mediante `DATABASE_URL`; en local, PostgreSQL embebido con PGlite, sin instalar nada) · Bootstrap 5.
 
 ## Puesta en marcha
 
@@ -17,7 +17,7 @@ npm start                 # http://localhost:3000
 `npm start` también ejecuta la inicialización si la base no existe. Para pruebas automáticas: `npm test`.
 
 - **Administrador inicial:** el definido en `ADMIN_EMAIL` / `ADMIN_PASSWORD` (por defecto `admin@canchas.local` / `Admin1234!`; cambiarlo).
-- **Base de datos:** `data/canchas.db` (ignorada por git). Esquema en `db/schema.sql`.
+- **Base de datos:** PostgreSQL. Con `DATABASE_URL` (Supabase) se usa el driver `pg`; sin ella, en desarrollo, PostgreSQL embebido (PGlite) en `data/pgdata` (ignorado por git). Esquema en `db/schema.sql`; `npm run db:init` y el arranque lo aplican de forma idempotente y nunca borran reservas.
 - Horarios: turnos de 1 hora, 10:00 a 23:00. Se editan en `src/db.js` (`init`). Precios iniciales: F5 $25.000, F7 $35.000, F9 $45.000 (editables desde el panel).
 
 ## Pantallas
@@ -62,4 +62,4 @@ test/                         tests de integración
 ## Notas
 
 - Bootstrap se carga desde CDN (jsDelivr); requiere conexión a internet en el navegador.
-- Para producción: definir `JWT_SECRET` fuerte, servir por HTTPS (la cookie pasa a `secure` si `BASE_URL` es https) y respaldar `data/canchas.db`.
+- Para producción: definir `JWT_SECRET` fuerte, servir por HTTPS (la cookie pasa a `secure` si `BASE_URL` es https) y definir `DATABASE_URL` (en producción es obligatoria: el disco de Render es efímero).

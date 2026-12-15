@@ -11,7 +11,7 @@ async function procesarPago(paymentId) {
   const p = await mp.obtenerPago(paymentId);
   const ref = mp.parsearReferencia(p.external_reference);
   if (!ref) throw new HttpError(400, 'Referencia de pago inválida');
-  const r = R.obtener(ref.idReserva);
+  const r = await R.obtener(ref.idReserva);
   if (!r) throw new HttpError(404, 'Reserva inexistente');
   const esperado = ref.concepto === 'senia' ? r.monto_senia : r.precio - r.monto_senia;
 
@@ -21,7 +21,7 @@ async function procesarPago(paymentId) {
   }
   // Seña rechazada/cancelada: se libera el turno retenido. Un saldo rechazado no cambia nada.
   if (['rejected', 'cancelled'].includes(p.status) && ref.concepto === 'senia' && r.estado === 'pendiente_pago')
-    return R.cancelar(ref.idReserva);
+    return await R.cancelar(ref.idReserva);
   return r;
 }
 
@@ -40,7 +40,7 @@ router.get('/verificar', wrap(async (req, res) => {
   const { payment_id } = req.query;
   const ref = mp.parsearReferencia(req.query.reserva);
   if (!ref) throw new HttpError(400, 'Referencia inválida');
-  let r = R.obtener(ref.idReserva);
+  let r = await R.obtener(ref.idReserva);
   if (!r) throw new HttpError(404, 'Reserva inexistente');
   if (payment_id && payment_id !== 'null' && mp.habilitado()) {
     const p = await mp.obtenerPago(String(payment_id));
@@ -48,7 +48,7 @@ router.get('/verificar', wrap(async (req, res) => {
     r = await procesarPago(payment_id);
   }
   res.json({
-    concepto: ref.concepto, estado: r.estado, pagado_total: r.pagado_total, cancha: r.cancha, fecha: r.fecha,
+    id: r.id, concepto: ref.concepto, estado: r.estado, pagado_total: r.pagado_total, cancha: r.cancha, fecha: r.fecha,
     hora_inicio: r.hora_inicio, monto_total: r.monto_total, monto_senia: r.monto_senia, saldo_restante: r.saldo_restante,
   });
 }));

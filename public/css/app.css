@@ -408,3 +408,41 @@ table.g tfoot td.hora { color:#fff; }
 .d-fila.suma { grid-template-columns:1fr auto auto; background:rgba(34,224,122,.12); border:1px solid rgba(34,224,122,.45); font-weight:700; }
 .d-fila strong { min-width:2ch; text-align:right; font-size:1.2rem; }
 .d-fila em { font-style:normal; min-width:8ch; text-align:right; color:#22e07a; font-variant-numeric:tabular-nums; font-weight:700; }
+
+/* ---- Grilla admin: encabezados agrupados por categoría ---- */
+table.g th.grp { background:#10281d; color:#22e07a; font-size:.78rem; text-transform:uppercase; letter-spacing:.1em; border:1px solid rgba(34,224,122,.28); }
+table.g th.grp.f7 { color:#38bdf8; background:#0f2230; border-color:rgba(56,189,248,.3); }
+table.g th.grp.f9 { color:#fbbf24; background:#2a2310; border-color:rgba(251,191,36,.3); }
+table.g th.g2 { top:34px; padding:.3rem .3rem; line-height:1.15; }
+table.g th.g2 small { display:block; font-size:.62rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:rgba(255,255,255,.5); }
+table.g th.g2 b { font-size:.95rem; color:#fff; }
+
+/* ---- Pestañas, Google Calendar y Estadísticas ---- */
+.adm-tabs { display:inline-flex; gap:.25rem; padding:.3rem; border-radius:.9rem; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.1); margin-bottom:1.25rem; }
+.adm-tabs button, .seg-mini button { border:0; background:transparent; color:rgba(255,255,255,.65); font-weight:700; padding:.5rem 1.1rem; border-radius:.65rem; transition:.15s; }
+.adm-tabs button:hover, .seg-mini button:hover { color:#fff; }
+.adm-tabs button.activo, .seg-mini button.activo { background:linear-gradient(135deg,#22e07a,#12b85e); color:#04140c; }
+.adm-tabs button:focus-visible, .seg-mini button:focus-visible { outline:2px solid #22e07a; outline-offset:2px; }
+.gcal-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-bottom:1rem; font-size:.85rem; color:rgba(255,255,255,.7); }
+.est-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem; }
+.est-grid .ancho { grid-column:1 / -1; }
+@media (max-width:900px) { .est-grid { grid-template-columns:1fr; } }
+.est-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.75rem; }
+.est-head h2 { margin:0; }
+.seg-mini { display:inline-flex; padding:.2rem; border-radius:.7rem; background:rgba(0,0,0,.35); }
+.seg-mini button { padding:.3rem .8rem; font-size:.8rem; }
+.chart-box { position:relative; height:300px; }
+#e-pico { font-size:1.3rem; }
+
+/* ---- Aviso de condiciones de pago (paso de confirmación) y plazos en Mis Reservas ---- */
+.aviso-pago { margin:1.25rem 0 .5rem; padding:1.1rem 1.25rem; border-radius:1.1rem; border:1px solid rgba(251,191,36,.55); background:linear-gradient(135deg, rgba(251,191,36,.14), rgba(12,24,19,.7)); box-shadow:0 0 0 .2rem rgba(251,191,36,.08); text-align:left; }
+.aviso-pago h3 { font-size:1.05rem; font-weight:800; color:#fbbf24; margin:0 0 .75rem; }
+.aviso-pago ul { list-style:none; margin:0; padding:0; display:grid; gap:.7rem; }
+.aviso-pago li { display:grid; grid-template-columns:auto 1fr; gap:.7rem; align-items:start; font-size:.92rem; color:rgba(255,255,255,.85); line-height:1.45; }
+.aviso-pago li strong { color:#fff; }
+.aviso-pago .ic { font-size:1.3rem; line-height:1.2; }
+.aviso-pago .no-reembolso { padding:.6rem .75rem; border-radius:.75rem; background:rgba(220,53,69,.14); border:1px solid rgba(220,53,69,.45); }
+.res-plazo { margin-top:.75rem; padding:.6rem .85rem; border-radius:.75rem; font-size:.88rem; background:rgba(251,191,36,.1); border:1px solid rgba(251,191,36,.35); color:rgba(255,255,255,.88); }
+.res-plazo.urgente { background:rgba(220,53,69,.12); border-color:rgba(220,53,69,.45); }
+.res-plazo.vencido { background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.2); color:rgba(255,255,255,.65); }
+.res-plazo .cuenta { font-variant-numeric:tabular-nums; color:#fbbf24; }

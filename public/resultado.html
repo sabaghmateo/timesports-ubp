@@ -21,7 +21,9 @@ const q = new URLSearchParams(location.search);
       : v.estado === 'pendiente_pago' || saldo
         ? '<div class="display-3">⏳</div><h4>Pago pendiente</h4><p class="text-white-50">Todavía no recibimos la acreditación. ' + det + '</p>'
         : '<div class="display-3">❌</div><h4>El pago no se completó</h4><p class="text-white-50">La reserva fue cancelada.</p>';
+    if (ok && !saldo) el.innerHTML += '<div class="mt-3"><button type="button" class="btn-tw-ghost" id="btn-gcal" style="width:auto;padding:.7rem 1.6rem">📅 Agregar a Google Calendar</button></div>';
     el.innerHTML += '<div class="mt-3 d-flex gap-2 justify-content-center"><a class="btn-tw" style="width:auto;padding:.7rem 1.6rem" href="/mis-reservas.html">Ver mis reservas</a><a class="btn-tw-ghost" style="width:auto;padding:.7rem 1.6rem" href="/">Inicio</a></div>';
+    const g = document.getElementById('btn-gcal'); if (g) g.onclick = () => agregarACalendario(v.id, g);
   } catch (e) { el.innerHTML = '<div class="alert alert-danger">' + esc(e.message) + '</div><a class="btn btn-success" href="/">Inicio</a>'; }
 })();
 </script></body></html>

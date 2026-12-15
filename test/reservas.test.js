@@ -4,14 +4,15 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 
-process.env.DB_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'canchas-')), 't.db');
+process.env.PGLITE_DIR = 'memory://';   // PostgreSQL embebido en memoria
+process.env.DATABASE_URL = '';          // nunca contra la base real aunque exista en .env
 process.env.MP_ACCESS_TOKEN = '';
 process.env.ADMIN_EMAIL = 'admin@test.local';
 process.env.ADMIN_PASSWORD = 'Admin1234!';
 
 const app = require('../src/server');
 let base, server;
-test.before(() => new Promise((ok) => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; ok(); }); }));
+test.before(async () => { await app.ready; await new Promise((ok) => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; ok(); }); }); });
 test.after(() => server.close());
 
 async function call(method, url, body, cookie) {
@@ -126,32 +127,41 @@ test('contacto alternativo: se guarda, vacío => NULL, inválido => 400', async 
   assert.equal(mias.length, 3);   // la inválida no creó nada
 });
 
-test('migración: base previa sin columnas de contacto alternativo', () => {
-  const { DatabaseSync } = require('node:sqlite');
-  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mig-')), 'old.db');
-  const old = new DatabaseSync(f);
-  old.exec(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8')
-    .replace(/ *contacto_alt_nombre.*\r?\n *contacto_alt_telefono TEXT,\r?\n/, '')
-    .replace(/ *monto_senia .*\r?\n/, '').replace(/ *pagado_total .*\r?\n/, ''));
-  old.exec(`INSERT INTO tipos_cancha VALUES ('F5','Fútbol 5',25000);
+test('migración: base previa sin columnas nuevas (idempotente, conserva reservas)', async () => {
+  const { PGlite } = require('@electric-sql/pglite');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mig-')), 'pgdata');
+  const old = new PGlite(dir);
+  await old.exec(`
+    CREATE TABLE usuarios (id SERIAL PRIMARY KEY, nombre TEXT NOT NULL, apellido TEXT NOT NULL, email TEXT NOT NULL UNIQUE, telefono TEXT NOT NULL,
+      password_hash TEXT, rol TEXT NOT NULL DEFAULT 'cliente', creado_en TEXT NOT NULL DEFAULT 'x');
+    CREATE TABLE tipos_cancha (codigo TEXT PRIMARY KEY, nombre TEXT NOT NULL, precio INTEGER NOT NULL);
+    CREATE TABLE canchas (id SERIAL PRIMARY KEY, tipo TEXT NOT NULL REFERENCES tipos_cancha(codigo), letra TEXT NOT NULL, codigo TEXT NOT NULL UNIQUE, UNIQUE (tipo, letra));
+    CREATE TABLE horarios (id SERIAL PRIMARY KEY, hora_inicio TEXT NOT NULL UNIQUE, hora_fin TEXT NOT NULL);
+    CREATE TABLE reservas (id SERIAL PRIMARY KEY, id_usuario INTEGER NOT NULL REFERENCES usuarios(id), id_cancha INTEGER NOT NULL REFERENCES canchas(id),
+      id_horario INTEGER NOT NULL REFERENCES horarios(id), fecha TEXT NOT NULL, precio INTEGER NOT NULL, estado TEXT NOT NULL, expira_en BIGINT,
+      creado_en TEXT NOT NULL DEFAULT 'x');
+    INSERT INTO tipos_cancha VALUES ('F5','Fútbol 5',25000);
     INSERT INTO canchas (tipo, letra, codigo) VALUES ('F5','A','5A');
     INSERT INTO horarios (hora_inicio, hora_fin) VALUES ('10:00','11:00');
     INSERT INTO usuarios (nombre, apellido, email, telefono) VALUES ('A','B','a@b.com','123456');
     INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, estado) VALUES (1,1,1,'2030-01-01',25000,'confirmada');`);
-  assert.ok(!old.prepare('PRAGMA table_info(reservas)').all().some((c) => c.name === 'contacto_alt_nombre'));
-  old.close();
+  await old.close();
   const { execFileSync } = require('child_process');
-  execFileSync(process.execPath, ['db/init.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, DB_FILE: f } });
-  const chk = new DatabaseSync(f);
-  const names = chk.prepare('PRAGMA table_info(reservas)').all().map((c) => c.name);
-  assert.ok(names.includes('contacto_alt_nombre') && names.includes('contacto_alt_telefono'));
-  assert.ok(names.includes('monto_senia') && names.includes('pagado_total'));
-  // la reserva confirmada previa queda con seña del 20% abonada
-  const r = chk.prepare('SELECT monto_senia, pagado_total FROM reservas').get();
-  assert.equal(r.monto_senia, 5000); assert.equal(r.pagado_total, 0);
-  const p = chk.prepare('SELECT concepto, monto, estado FROM pagos').all();
+  const env = { ...process.env, PGLITE_DIR: dir, DATABASE_URL: '' };
+  execFileSync(process.execPath, ['db/init.js'], { cwd: path.join(__dirname, '..'), env });
+  execFileSync(process.execPath, ['db/init.js'], { cwd: path.join(__dirname, '..'), env });   // 2da vez: idempotente
+  const chk = new PGlite(dir);
+  const names = (await chk.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'reservas'`)).rows.map((c) => c.column_name);
+  for (const c of ['contacto_alt_nombre', 'contacto_alt_telefono', 'monto_senia', 'pagado_total', 'google_event_id', 'google_event_admin_id'])
+    assert.ok(names.includes(c), 'falta la columna ' + c);
+  // la reserva confirmada previa sigue ahí, con la seña del 20% abonada (una sola vez)
+  const r = (await chk.query('SELECT monto_senia, pagado_total FROM reservas')).rows;
+  assert.deepEqual(r, [{ monto_senia: 5000, pagado_total: 0 }]);
+  const p = (await chk.query('SELECT concepto, monto, estado FROM pagos')).rows;
   assert.deepEqual(p.map((x) => [x.concepto, x.monto, x.estado]), [['senia', 5000, 'aprobado']]);
-  chk.close();
+  assert.equal((await chk.query('SELECT COUNT(*)::int AS n FROM canchas')).rows[0].n, 9);
+  assert.equal((await chk.query('SELECT COUNT(*)::int AS n FROM usuarios WHERE rol = \'admin\'')).rows[0].n, 1);
+  await chk.close();
 });
 
 test('seña 20% / saldo 80%: se calcula, se registra y el saldo se paga una sola vez', async () => {
@@ -179,7 +189,7 @@ test('seña 20% / saldo 80%: se calcula, se registra y el saldo se paga una sola
 
   // Pagos registrados: una seña y un saldo, sin duplicados
   const { db } = require('../src/db');
-  const pagos = db.prepare('SELECT concepto, monto, estado FROM pagos WHERE id_reserva = ? ORDER BY id').all(r.id);
+  const pagos = await db.prepare('SELECT concepto, monto, estado FROM pagos WHERE id_reserva = ? ORDER BY id').all(r.id);
   assert.deepEqual(pagos.map((x) => [x.concepto, x.monto, x.estado]), [['senia', 9000, 'aprobado'], ['saldo', 36000, 'aprobado']]);
 });
 
@@ -201,8 +211,8 @@ test('no se puede cancelar un turno que ya pasó', async () => {
   const { db } = require('../src/db');
   const ck = await sesion(600);
   const uid = (await call('GET', '/api/auth/yo', null, ck)).body.usuario.id;
-  const id = Number(db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, estado)
-    VALUES (?, 1, 1, '2020-01-01', 25000, 5000, 'confirmada')`).run(uid).lastInsertRowid);
+  const id = (await db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, estado)
+    VALUES (?, 1, 1, '2020-01-01', 25000, 5000, 'confirmada') RETURNING id`).get(uid)).id;
   assert.equal((await call('POST', `/api/reservas/${id}/cancelar`, null, ck)).status, 400);
 });
 
@@ -238,8 +248,8 @@ test('panel: ficha completa de la reserva y caja = dinero realmente cobrado', as
   assert.equal(g.total_general, 30000 + otra.monto_senia);
 
   // Contraste independiente contra la tabla de pagos (reservas no canceladas de ese día)
-  const caja = db.prepare(`SELECT COALESCE(SUM(p.monto),0) AS t FROM pagos p JOIN reservas r ON r.id = p.id_reserva
-    WHERE r.fecha = ? AND r.estado != 'cancelada' AND p.estado = 'aprobado'`).get(f).t;
+  const caja = (await db.prepare(`SELECT COALESCE(SUM(p.monto),0) AS t FROM pagos p JOIN reservas r ON r.id = p.id_reserva
+    WHERE r.fecha = ? AND r.estado != 'cancelada' AND p.estado = 'aprobado'`).get(f)).t;
   assert.equal(g.total_general, caja);
   assert.equal(Object.values(g.totales).reduce((x, y) => x + y, 0), g.total_general);
   assert.ok(señada && otra);
@@ -265,7 +275,7 @@ test('panel: precio histórico intacto tras cambiar precios; solo estados señad
 
   // Una reserva pendiente de pago (solo con Mercado Pago) no es un estado de la grilla
   const uid = (await call('GET', '/api/auth/yo', null, await sesion(802))).body.usuario.id;
-  db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, estado, expira_en)
+  await db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, estado, expira_en)
     VALUES (?, (SELECT id FROM canchas WHERE codigo='5C'), 1, ?, 25000, 5000, 'pendiente_pago', ?)`).run(uid, f, Date.now() + 600000);
   const g = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body;
   assert.equal(g.celdas['5C|10:00'], null);
