@@ -87,7 +87,10 @@ test('admin: grilla, totales, precio histórico, cancelación', async () => {
   g = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body;
   assert.equal(g.totales['7A'], 35000); assert.equal(g.total_general, 43000);
 
-  await call('POST', `/api/admin/reservas/${r1.body.reserva.id}/cancelar`, null, ck);
+  // El administrador NO cancela reservas (solo el cliente desde Mis Reservas).
+  assert.equal((await call('POST', `/api/admin/reservas/${r1.body.reserva.id}/cancelar`, null, ck)).status, 404);
+  assert.equal((await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body.celdas['7A|11:00'].id, r1.body.reserva.id);
+  assert.equal((await call('POST', `/api/reservas/${r1.body.reserva.id}/cancelar`, null, await sesion(50))).status, 200);
   g = (await call('GET', '/api/admin/grilla?fecha=' + f, null, ck)).body;
   assert.equal(g.celdas['7A|11:00'], null); assert.equal(g.total_general, 8000);
 });

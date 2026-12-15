@@ -94,9 +94,9 @@ router.post('/:id/pagar-saldo', requerirLogin, wrap(async (req, res) => {
   const r = await propia(req);
   if (r.estado !== 'confirmada') throw new HttpError(409, 'Solo se puede pagar el saldo de una reserva confirmada');
   if (r.pagado_total) throw new HttpError(409, 'La reserva ya está paga en su totalidad');
-  // Regla de negocio: el saldo se abona online hasta 2 horas antes del turno; después, en el complejo.
+  // Regla de negocio: el saldo se abona online hasta 2 horas antes del turno.
   if (r.saldo_vencido)
-    throw new HttpError(409, `El plazo para pagar el saldo online venció (${R.horasLimiteSaldo()} h antes del turno). Abonalo en el complejo.`);
+    throw new HttpError(409, `El plazo para pagar el saldo online venció (${R.horasLimiteSaldo()} h antes del turno).`);
 
   if (!mp.habilitado()) {
     return res.json({ reserva: publica(await R.registrarPago(r.id, 'saldo', { proveedor: 'simulado' })), pago: null });

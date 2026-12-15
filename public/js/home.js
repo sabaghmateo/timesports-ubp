@@ -25,13 +25,14 @@ function pintarTipos(tipos) {
 }
 
 async function init() {
-  const usuario = await cargarNav();
-  if (usuario && usuario.rol === 'admin') $('btn-iniciar').textContent = 'Ver reservas';
-
+  // El botón se activa primero y no depende de la sesión: cualquier visitante entra al flujo de reserva.
+  let usuario = null;
   $('btn-iniciar').onclick = () => {
-    if (usuario.rol === 'admin') return (location.href = '/admin.html');
+    if (usuario && usuario.rol === 'admin') return (location.href = '/admin.html');
     abrirTipos();
   };
+  try { usuario = await cargarNav(); } catch { /* sin conexión con la API: se sigue como visitante */ }
+  if (usuario && usuario.rol === 'admin') $('btn-iniciar').textContent = 'Ver reservas';
   $('tipos-volver').onclick = cerrarTipos;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('vista-tipos').classList.contains('d-none')) cerrarTipos(); });
 

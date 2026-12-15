@@ -38,9 +38,6 @@ router.put('/precios', wrap(async (req, res) => {
   res.json({ tipos: await db.prepare('SELECT codigo, nombre, precio FROM tipos_cancha ORDER BY codigo').all() });
 }));
 
-router.post('/reservas/:id/cancelar', wrap(async (req, res) => {
-  const r = await R.cancelar(Number(req.params.id));
-  res.json({ ok: true, estado: r.estado });
-}));
+// Las reservas solo las cancela el cliente (POST /api/reservas/:id/cancelar). El administrador únicamente las consulta.
 
 module.exports = router;

@@ -26,7 +26,7 @@ function plazo(r, act) {
     return `<div class="res-plazo urgente" role="timer">⏱️ Tenés <strong class="cuenta" data-hasta="${r.expira_en}"></strong> para abonar la seña; si no, el turno se libera automáticamente.</div>`;
   if (r.estado === 'confirmada' && !r.pagado_total) {
     if (r.saldo_vencido)
-      return `<div class="res-plazo vencido">⌛ Venció el plazo para pagar el saldo online (límite: ${esc(fechaHoraLarga(r.limite_saldo))}). Abonalo en el complejo antes del partido.</div>`;
+      return `<div class="res-plazo vencido">⌛ Venció el plazo para pagar el saldo online (límite: ${esc(fechaHoraLarga(r.limite_saldo))}).</div>`;
     return `<div class="res-plazo" role="timer">💳 Pagá el saldo antes del <strong>${esc(fechaHoraLarga(r.limite_saldo))}</strong> · quedan <strong class="cuenta" data-hasta="${r.limite_saldo}"></strong></div>`;
   }
   return '';

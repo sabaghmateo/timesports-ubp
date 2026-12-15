@@ -57,7 +57,7 @@ test('estadisticas: KPIs, canchas, días de la semana e ingresos con datos reale
   const a = await t.reservar(21, f), b = await t.reservar(22, f), c = await t.reservar(23, f2, 'F9', 4);
   const x = await t.reservar(24, f2, 'F5', 5);
   assert.ok([a, b, c, x].every((r) => r.status === 201));
-  await t.call('POST', `/api/admin/reservas/${x.body.reserva.id}/cancelar`, null, ck);
+  await t.call('POST', `/api/reservas/${x.body.reserva.id}/cancelar`, null, await t.sesion(24));
   await t.call('POST', `/api/reservas/${a.body.reserva.id}/pagar-saldo`, null, await t.sesion(21));
 
   const e = (await t.call('GET', '/api/admin/estadisticas', null, ck)).body;

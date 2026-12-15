@@ -67,7 +67,7 @@ test('el enlace de respaldo solo aparece en reservas confirmadas y es solo del d
   assert.equal(mias[0].calendar_link, null);
 });
 
-test('administrador: confirmar crea el evento en el calendario del complejo y cancelar lo elimina', async () => {
+test('administrador: confirmar crea el evento en el calendario del complejo y la cancelación del cliente lo elimina', async () => {
   conGoogle(true); llamadas.length = 0;
   const r = await t.reservar(4, t.dias(5), 'F7', 4);
   const id = r.body.reserva.id;
@@ -81,7 +81,7 @@ test('administrador: confirmar crea el evento en el calendario del complejo y ca
   assert.match(ins[4].o.key, /BEGIN PRIVATE KEY-----\nabc\n/);   // \n escapados convertidos
   assert.equal((await evento(id)).a, ins[2]);
 
-  await t.call('POST', `/api/admin/reservas/${id}/cancelar`, null, await t.admin());
+  await t.call('POST', `/api/reservas/${id}/cancelar`, null, await t.sesion(4));
   await esperar();
   assert.ok(llamadas.some((l) => l[0] === 'delete' && l[2] === ins[2] && l[1] === 'complejo@group.calendar.google.com'));
   assert.equal((await evento(id)).a, null);

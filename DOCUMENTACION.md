@@ -51,7 +51,7 @@ test/                         tests de integración (node --test)
 | `POST /api/reservas/:id/cancelar` | Cliente | Cancela un turno futuro |
 | `POST /api/reservas/:id/pagar-saldo` | Cliente | Genera cobro del 80 % restante |
 | `POST /api/mp/webhook`, `GET /api/pagos/verificar` | Mercado Pago / retorno | Confirmación de pagos |
-| `GET /api/admin/grilla`, `GET/PUT /api/admin/precios`, `POST /api/admin/reservas/:id/cancelar` | Admin | Panel de administración |
+| `GET /api/admin/grilla`, `GET/PUT /api/admin/precios`, `GET /api/admin/estadisticas` | Admin | Panel de administración (solo consulta de reservas) |
 
 ---
 
@@ -101,7 +101,7 @@ Estados: `pendiente_pago → confirmada` o `cancelada`.
 ## 3. Panel de Administración (`/admin.html`)
 
 - **Grilla diaria por cancha física:** filas por horario, columnas 5A…9C. Cada celda indica libre / ocupada con semáforo de colores y un **tooltip** con nombre, apellido y datos del cliente.
-- **Cancelación y liberación de turnos:** el admin cancela una reserva desde la grilla y el turno vuelve a quedar disponible.
+- **Solo consulta:** al hacer clic en un turno el admin ve la ficha del cliente y los pagos, pero **no puede cancelar**: la cancelación es exclusiva del cliente desde *Mis Reservas*.
 - **Arqueo de caja diario:** suma lo **efectivamente cobrado** (seña abonada + saldo si está pagado) de las reservas no canceladas, desglosado **por cancha** y **total** del día.
 - **Tarifas por categoría:** `PUT /api/admin/precios` actualiza el precio vigente. Como cada reserva guarda su precio, **el cambio solo afecta reservas nuevas** y el histórico no se altera.
 

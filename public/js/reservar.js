@@ -150,14 +150,13 @@ function pintarAviso() {
   $('aviso-pago').innerHTML = `
     <h3><span aria-hidden="true">⚠️</span> Antes de confirmar, tené en cuenta</h3>
     <ul>
-      <li><span class="ic" aria-hidden="true">⏱️</span><div><strong>Tenés ${estado.minutos} minutos para pagar la seña (${estado.pct}%).</strong>
-        Para confirmar la reserva es obligatorio abonar <b>${money(estado.senia)}</b> dentro de los ${estado.minutos} minutos de iniciada.
-        Si el pago no se acredita en ese plazo, <b>el turno se cancela y se libera automáticamente</b>.</div></li>
-      <li><span class="ic" aria-hidden="true">💳</span><div><strong>El saldo (${100 - estado.pct}%) se paga hasta ${estado.horasSaldo} horas antes del partido.</strong>
+      <li><span class="ic" aria-hidden="true">⏱️</span><div><strong>Confirmación (Seña ${estado.pct}%):</strong>
+        Aboná <b>${money(estado.senia)}</b> dentro de los ${estado.minutos} minutos para confirmar el turno; de lo contrario, se liberará automáticamente.</div></li>
+      <li><span class="ic" aria-hidden="true">💳</span><div><strong>Saldo restante (${100 - estado.pct}%):</strong>
         ${aTiempo
-          ? `Deberás abonar <b>${money(estado.saldo)}</b> desde <em>Mis Reservas</em> como máximo el <b>${esc(fechaHoraLarga(estado.limiteSaldo))}</b> (o en el complejo, según corresponda).`
-          : `Como el turno comienza en menos de ${estado.horasSaldo} horas, el saldo de <b>${money(estado.saldo)}</b> se abona en el complejo.`}</div></li>
-      <li class="no-reembolso"><span class="ic" aria-hidden="true">🚫</span><div><strong>La seña no es reembolsable</strong> si cancelás la reserva.</div></li>
+          ? `Aboná <b>${money(estado.saldo)}</b> desde <em>Mis Reservas</em> hasta ${estado.horasSaldo} horas antes del partido (límite: <b>${esc(fechaHoraLarga(estado.limiteSaldo))}</b>).`
+          : `Este turno comienza en menos de ${estado.horasSaldo} horas, por lo que el saldo de <b>${money(estado.saldo)}</b> no podrá abonarse online.`}</div></li>
+      <li class="no-reembolso"><span class="ic" aria-hidden="true">🚫</span><div><strong>Política de cancelación:</strong> La seña abonada no es reembolsable.</div></li>
     </ul>`;
 }
 

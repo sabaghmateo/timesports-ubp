@@ -96,10 +96,12 @@ test('el cartel de condiciones está en el paso de confirmación de /reservar.ht
   const pub = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
   assert.match(pub('reservar.html'), /id="aviso-pago"/);
   const js = pub('js/reservar.js');
-  assert.match(js, /minutos para pagar la seña/);
-  assert.match(js, /se cancela y se libera automáticamente/);
-  assert.match(js, /horas antes del partido/);
-  assert.match(js, /no es reembolsable/);
+  assert.match(js, /Confirmación \(Seña \$\{estado\.pct\}%\):/);
+  assert.match(js, /dentro de los \$\{estado\.minutos\} minutos para confirmar el turno; de lo contrario, se liberará automáticamente/);
+  assert.match(js, /Saldo restante \(\$\{100 - estado\.pct\}%\):/);
+  assert.match(js, /desde <em>Mis Reservas<\/em> hasta \$\{estado\.horasSaldo\} horas antes del partido \(límite:/);
+  assert.match(js, /Política de cancelación:<\/strong> La seña abonada no es reembolsable\./);
+  assert.match(js, /⏱️/); assert.match(js, /💳/); assert.match(js, /🚫/);
   assert.match(pub('js/mis-reservas.js'), /data-hasta/);   // cuenta regresiva en cada reserva
 });
 
@@ -115,4 +117,36 @@ test('en producción sin DATABASE_URL la app se niega a usar almacenamiento loca
   const out = execFileSync(process.execPath, ['-e', "require('./src/db').init().catch((e) => console.log(e.message))"],
     { cwd: path.join(__dirname, '..'), env: { ...process.env, NODE_ENV: 'production', DATABASE_URL: '', PGLITE_DIR: '' }, encoding: 'utf8' });
   assert.match(out, /DATABASE_URL es obligatoria en producción/);
+});
+
+test('ningún aviso ofrece pagar "en el complejo" (cartel, Mis Reservas ni mensajes del servidor)', () => {
+  const leer = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+  for (const f of [['public', 'js', 'reservar.js'], ['public', 'js', 'mis-reservas.js'], ['src', 'routes', 'reservas.js']])
+    assert.doesNotMatch(leer(...f), /en el complejo|según corresponda/i, f.join('/'));
+});
+
+test('portada: "Haga su reserva" entra al flujo sin sesión (no depende del usuario)', async () => {
+  const vm = require('vm');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const ids = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+  const el = (id) => { const cls = new Set(html.match(new RegExp(`id="${id}"[^>]*class="([^"]*)"`)) ? RegExp.$1.split(' ') : []);
+    return { id, textContent: '', innerHTML: '', classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) }, focus() {}, click() { this.onclick && this.onclick(); } }; };
+  const els = Object.fromEntries(ids.map((i) => [i, el(i)]));
+  let destino = null;
+  const ctx = {
+    document: { getElementById: (i) => els[i], addEventListener() {}, querySelector: () => null },
+    history: { replaceState() {} }, window: { scrollTo() {} },
+    location: { hash: '', pathname: '/', set href(v) { destino = v; } },
+    // visitante: sin sesión, y hasta si la API de sesión fallara el botón debe seguir funcionando
+    cargarNav: async () => null, api: async () => ({ tipos: [{ codigo: 'F5', nombre: 'Fútbol 5', precio: 25000 }] }),
+    esc: (s) => String(s), money: (n) => String(n),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'home.js'), 'utf8').replace(/\nconst \$ = /, '\nvar $ = ').replace(/^const /, 'var '), ctx);
+  await new Promise((r) => setTimeout(r, 20));
+  els['btn-iniciar'].onclick();
+  assert.equal(destino, null, 'no redirige al login');
+  assert.equal(els['vista-tipos'].classList.contains('d-none'), false, 'se abre la selección de categoría');
+  assert.equal(els['home'].classList.contains('d-none'), true);
+  assert.match(els['tipo-grid'].innerHTML, /\/reservar\.html\?tipo=F5/);
 });

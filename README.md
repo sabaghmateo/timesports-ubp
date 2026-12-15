@@ -27,7 +27,7 @@ npm start                 # http://localhost:3000
 | `/` | Home con botón "Haga su reserva" y asistente de 3 pasos |
 | `/login.html` | Login y registro unificados; redirige según rol (cliente → Mis reservas, admin → Panel) |
 | `/mis-reservas.html` | Reservas del cliente, con cancelación |
-| `/admin.html` | Grilla diaria 5A…9C (verde/rojo, tooltip con nombre y apellido, click en rojo para cancelar), recaudación por cancha y total, actualización de precios |
+| `/admin.html` | Grilla diaria 5A…9C (verde/rojo, tooltip con nombre y apellido, click en un turno para ver la ficha del cliente; el admin no cancela reservas), recaudación por cancha y total, actualización de precios |
 
 ## Reglas de negocio implementadas
 

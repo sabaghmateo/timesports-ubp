@@ -119,25 +119,9 @@ function abrirFicha(r) {
       <div class="${pendiente > 0 ? 'monto-debe' : 'monto-ok'} full"><dt>Saldo pendiente</dt><dd><strong>${money(pendiente)}</strong></dd></div></dl></div>
     <div id="ficha-acc" class="ficha-acc">
       <button type="button" class="btn-tw-ghost" id="f-cerrar" autofocus>Cerrar</button>
-      <button type="button" class="btn-tw-ghost btn-tw-danger" id="f-cancelar">Cancelar reserva</button>
     </div>`;
   $('f-cerrar').onclick = () => dlg.close();
-  $('f-cancelar').onclick = () => confirmarCancelacion(r);
   dlg.showModal();
-}
-
-function confirmarCancelacion(r) {
-  $('ficha-acc').insertAdjacentHTML('beforebegin',
-    `<div class="aviso" role="alert">Vas a cancelar la reserva de <b>${esc(r.nombre)} ${esc(r.apellido)}</b>. El horario quedará libre.
-     Los pagos ya registrados (${money(cobradoDe(r))}) no se devuelven automáticamente.</div>`);
-  $('ficha-acc').innerHTML = `<button type="button" class="btn-tw" id="f-volver">Volver</button>
-    <button type="button" class="btn-tw-ghost btn-tw-danger" id="f-si">Sí, cancelar y liberar horario</button>`;
-  $('f-volver').onclick = () => abrirFicha(r);
-  $('f-si').onclick = async () => {
-    $('f-si').disabled = true;
-    try { await api(`/api/admin/reservas/${r.id}/cancelar`, { method: 'POST' }); dlg.close(); cargarGrilla(); }
-    catch (e) { dlg.close(); alerta(e.message); }
-  };
 }
 
 /* ---------- Precios ---------- */
