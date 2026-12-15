@@ -1,6 +1,6 @@
 // Integración con Google Calendar (googleapis).
 //  - Cliente: OAuth 2.0 (el evento se crea en SU calendario, con recordatorios).
-//  - Administrador: Service Account que escribe en el calendario del complejo.
+//  - Administrador: Service Account que mantiene sincronizado el calendario del complejo (automático, sin acción manual).
 // Igual que Mercado Pago, degrada con elegancia: sin credenciales nada falla; el cliente
 // sigue teniendo un enlace "Agregar a Google Calendar" que no requiere ninguna credencial.
 const crypto = require('crypto');
@@ -70,8 +70,9 @@ function descifrar(txt) {
 }
 
 /* ---------- Datos y eventos ---------- */
-const SELECT = `SELECT r.id, r.id_usuario, r.fecha, r.estado, r.precio, r.monto_senia, r.pagado_total,
+const SELECT = `SELECT r.id, r.id_usuario, r.fecha, r.estado, r.precio, r.monto_senia, r.pagado_total, r.motivo_cancelacion,
     r.google_event_id, r.google_event_admin_id,
+    COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.id_reserva = r.id AND p.estado = 'aprobado'), 0) AS cobrado,
     c.codigo AS cancha, c.tipo, h.hora_inicio, h.hora_fin,
     u.nombre, u.apellido, u.email, u.telefono
   FROM reservas r JOIN canchas c ON c.id = r.id_cancha JOIN horarios h ON h.id = r.id_horario
@@ -80,27 +81,52 @@ const reserva = async (id) => (idValido(Number(id)) ? db.prepare(SELECT + ' WHER
 
 const inicio = (r) => `${r.fecha}T${r.hora_inicio}:00`;
 const fin = (r) => `${r.fecha}T${r.hora_fin}:00`;
-const titulo = (r) => `${nombreComplejo()} · ${NOMBRE_TIPO[r.tipo] || r.tipo} - Cancha ${r.cancha}`;
+const deporte = (r) => NOMBRE_TIPO[r.tipo] || r.tipo;
+const titulo = (r) => `${nombreComplejo()} · ${deporte(r)} - Cancha ${r.cancha}`;
+const MOTIVOS = {
+  cliente: 'Cancelada por el cliente',
+  vencimiento: 'Cancelada por vencimiento de plazo de pago',
+  pago_rechazado: 'Cancelada por pago de seña rechazado',
+  error_pago: 'Cancelada: no se pudo iniciar el pago',
+};
+const REMINDERS = { useDefault: false, overrides: [{ method: 'popup', minutes: 120 }] };   // 2 h antes = límite para pagar el saldo
+
+/** Estado financiero legible de una reserva (montos reales de la tabla pagos). */
+function resumenPago(r) {
+  const cobrado = Number(r.cobrado) || 0;
+  if (r.estado === 'cancelada')
+    return cobrado > 0 ? `Seña abonada/retenida: $${cobrado}` : 'Sin pago registrado: $0';
+  if (r.estado === 'pendiente_pago') return `Estado de pago: Pendiente de seña\nSeña abonada: $0\nSaldo restante pendiente: $${r.precio}`;
+  if (r.pagado_total) return `Estado de pago: Pago completo (100%)\nTotal abonado: $${r.precio} (Saldo pendiente: $0)`;
+  return `Estado de pago: Seña abonada\nSeña abonada: $${cobrado}\nSaldo restante pendiente: $${r.precio - cobrado}`;
+}
 
 function eventoCliente(r, c) {
   return {
     summary: titulo(r),
     location: c.direccion || undefined,
-    description: `Reserva #${r.id} en ${c.nombre}\nCancha ${r.cancha} (${NOMBRE_TIPO[r.tipo] || r.tipo})\n` +
-      `Horario: ${r.hora_inicio} a ${r.hora_fin}\nSeña abonada: $${r.monto_senia}\nSaldo restante: $${r.precio - r.monto_senia}`,
+    description: `Reserva #${r.id} en ${c.nombre}\nCancha ${r.cancha} (${deporte(r)})\n` +
+      `Horario: ${r.hora_inicio} a ${r.hora_fin}\n${resumenPago(r)}`,
     start: { dateTime: inicio(r), timeZone: TZ },
     end: { dateTime: fin(r), timeZone: TZ },
-    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 60 }, { method: 'popup', minutes: 1440 }] },
+    reminders: REMINDERS,
   };
 }
 
+// colorId de Google Calendar: 5 amarillo (pendiente), 9 azul (señado), 10 verde (pagado), 8 gris (cancelado)
 function eventoAdmin(r, c) {
+  const cliente = `${r.nombre} ${r.apellido}`;
+  const cancelada = r.estado === 'cancelada';
+  const cabecera = `Reserva #${r.id}\n${deporte(r)} - Cancha ${r.cancha}\nHorario: ${r.hora_inicio} a ${r.hora_fin}\n` +
+    `Cliente: ${cliente}\nEmail: ${r.email}\nTel: ${r.telefono}\n`;
   return {
-    summary: `${r.cancha} · ${r.apellido} ${r.nombre}`,
+    summary: cancelada ? `[CANCELADA - CANCHA LIBERADA] ${deporte(r)} - Cancha ${r.cancha} (${cliente})` : `${titulo(r)} (${cliente})`,
     location: c.direccion || undefined,
-    description: `Reserva #${r.id}\n${NOMBRE_TIPO[r.tipo] || r.tipo} - Cancha ${r.cancha}\n` +
-      `Cliente: ${r.nombre} ${r.apellido}\nTel: ${r.telefono}\nEmail: ${r.email}\n` +
-      `Total $${r.precio} · ${r.pagado_total ? 'Pagada al 100%' : `Señada ($${r.monto_senia})`}`,
+    description: cancelada
+      ? `${cabecera}Estado: CANCELADA (Horario disponible nuevamente)\nMotivo: ${MOTIVOS[r.motivo_cancelacion] || MOTIVOS.cliente}\n` +
+        `Historial financiero: ${resumenPago(r)}\nPrecio total del turno: $${r.precio}`
+      : `${cabecera}${resumenPago(r)}\nPrecio total del turno: $${r.precio}`,
+    colorId: cancelada ? '8' : r.estado === 'pendiente_pago' ? '5' : r.pagado_total ? '10' : '9',
     start: { dateTime: inicio(r), timeZone: TZ },
     end: { dateTime: fin(r), timeZone: TZ },
   };
@@ -169,57 +195,73 @@ async function crearEventoCliente(idReserva) {
   return data.id;
 }
 
-/* ---------- Administrador (Service Account) ---------- */
-const enCurso = new Set();
+/* ---------- Sincronización automática ---------- */
+// Un único punto de entrada, guiado por el estado actual de la reserva (idempotente):
+//  - Calendario del complejo (Service Account): crea el evento si no existe y lo actualiza (patch) en cada cambio.
+//    Al cancelar NO se borra: queda marcado como cancelado con el historial de lo abonado.
+//  - Calendario del cliente (OAuth, solo si lo vinculó): se actualiza al pagar y se elimina al cancelar.
+// Las operaciones de una misma reserva se encolan para que nunca se pisen entre sí.
+const colas = new Map();
+function enCola(id, fn) {
+  const previa = colas.get(id) || Promise.resolve();
+  const p = previa.then(fn, fn);
+  const cola = p.catch(() => {});
+  colas.set(id, cola);
+  cola.then(() => { if (colas.get(id) === cola) colas.delete(id); });
+  return p;
+}
 
-async function sincronizarAdmin(idReserva) {
+async function sincronizarAdmin(r) {
   if (!adminHabilitado()) return null;
-  const r = await reserva(idReserva);
-  if (!r || r.estado !== 'confirmada' || r.google_event_admin_id || enCurso.has(idReserva)) return r && r.google_event_admin_id;
-  enCurso.add(idReserva);
-  try {
-    const { data } = await calendario(authAdmin()).events.insert({ calendarId: process.env.GOOGLE_CALENDAR_ID, requestBody: eventoAdmin(r, await complejo()) });
-    await db.prepare('UPDATE reservas SET google_event_admin_id = ? WHERE id = ?').run(data.id, idReserva);
-    return data.id;
-  } finally { enCurso.delete(idReserva); }
-}
-
-/** Sube al calendario del complejo las reservas confirmadas del día que aún no están. */
-async function sincronizarDia(fecha) {
-  const ids = await db.prepare(`SELECT id FROM reservas WHERE fecha = ? AND estado = 'confirmada' AND google_event_admin_id IS NULL`).all(fecha);
-  let ok = 0, errores = 0;
-  for (const { id } of ids) {
-    try { if (await sincronizarAdmin(id)) ok++; } catch (e) { errores++; console.error('[gcal] sync día:', e.message); }
-  }
-  return { pendientes: ids.length, sincronizadas: ok, errores };
-}
-
-/* ---------- Eliminación al cancelar ---------- */
-async function eliminarEventos(idReserva) {
-  const r = await reserva(idReserva);
-  if (!r) return;
-  if (r.google_event_id) {
-    try {
-      const cal = await calendarioUsuario(r.id_usuario);
-      if (cal) await cal.events.delete({ calendarId: 'primary', eventId: r.google_event_id });
-    } catch (e) { if (!sinEvento(e)) console.error('[gcal] borrar evento del cliente:', e.message); }
-    await db.prepare('UPDATE reservas SET google_event_id = NULL WHERE id = ?').run(idReserva);
-  }
+  const cal = calendario(authAdmin());
+  const calendarId = process.env.GOOGLE_CALENDAR_ID;
+  const body = eventoAdmin(r, await complejo());
   if (r.google_event_admin_id) {
-    try {
-      if (adminHabilitado())
-        await calendario(authAdmin()).events.delete({ calendarId: process.env.GOOGLE_CALENDAR_ID, eventId: r.google_event_admin_id });
-    } catch (e) { if (!sinEvento(e)) console.error('[gcal] borrar evento del admin:', e.message); }
-    await db.prepare('UPDATE reservas SET google_event_admin_id = NULL WHERE id = ?').run(idReserva);
+    try { await cal.events.patch({ calendarId, eventId: r.google_event_admin_id, requestBody: body }); return r.google_event_admin_id; }
+    catch (e) { if (!sinEvento(e)) throw e; }   // lo borraron a mano: se vuelve a crear
+  }
+  const { data } = await cal.events.insert({ calendarId, requestBody: body });
+  await db.prepare('UPDATE reservas SET google_event_admin_id = ? WHERE id = ?').run(data.id, r.id);
+  return data.id;
+}
+
+async function sincronizarCliente(r) {
+  if (!r.google_event_id) return;
+  const cal = await calendarioUsuario(r.id_usuario);
+  if (r.estado === 'cancelada') {
+    try { if (cal) await cal.events.delete({ calendarId: 'primary', eventId: r.google_event_id }); }
+    catch (e) { if (!sinEvento(e)) throw e; }
+    await db.prepare('UPDATE reservas SET google_event_id = NULL WHERE id = ?').run(r.id);
+  } else if (cal) {
+    try { await cal.events.patch({ calendarId: 'primary', eventId: r.google_event_id, requestBody: eventoCliente(r, await complejo()) }); }
+    catch (e) { if (!sinEvento(e)) throw e; }
   }
 }
 
-/* ---------- Ganchos usados por reservas.js (nunca lanzan ni bloquean) ---------- */
-const alConfirmar = (id) => (adminHabilitado() ? sincronizarAdmin(id).catch((e) => console.error('[gcal]', e.message)) : Promise.resolve());
-const alCancelar = (id) => eliminarEventos(id).catch((e) => console.error('[gcal]', e.message));
+/** Refleja el estado actual de la reserva en ambos calendarios. Nunca lanza. */
+function sincronizar(idReserva) {
+  const id = Number(idReserva);
+  return enCola(id, async () => {
+    const r = await reserva(id);
+    if (!r) return;
+    // Una reserva cancelada que nunca llegó al calendario del complejo no deja rastro que conservar.
+    if (adminHabilitado() && (r.estado !== 'cancelada' || r.google_event_admin_id))
+      await sincronizarAdmin(r).catch((e) => console.error('[gcal] calendario del complejo:', e.message));
+    await sincronizarCliente(r).catch((e) => console.error('[gcal] calendario del cliente:', e.message));
+  }).catch((e) => console.error('[gcal]', e.message));
+}
+
+/** Respaldo ante caídas de Google: sube al calendario del complejo las reservas vigentes que aún no figuran. */
+async function reconciliar() {
+  if (!adminHabilitado()) return 0;
+  const ids = await db.prepare(`SELECT id FROM reservas WHERE estado IN ('pendiente_pago','confirmada')
+                                AND google_event_admin_id IS NULL AND fecha >= ? ORDER BY id LIMIT 50`).all(new Date().toISOString().slice(0, 10));
+  for (const { id } of ids) await sincronizar(id);
+  return ids.length;
+}
 
 module.exports = {
   usuarioHabilitado, adminHabilitado, enlaceCalendar, direccion, urlAutorizacion, vincular, vinculado, desvincular,
-  crearEventoCliente, sincronizarAdmin, sincronizarDia, eliminarEventos, alConfirmar, alCancelar,
+  crearEventoCliente, sincronizar, reconciliar,
   cifrar, descifrar, redirectUri, _inyectar,
 };

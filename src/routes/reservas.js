@@ -50,7 +50,7 @@ router.post('/', requerirLogin, wrap(async (req, res) => {
     res.status(201).json({ reserva: await publica(await R.obtener(r.id)), pago: { url: pref.url } });
   } catch (e) {
     console.error(e);
-    await R.cancelar(r.id);
+    await R.cancelar(r.id, 'error_pago');
     throw new HttpError(502, 'No se pudo iniciar el pago con Mercado Pago. Intentá nuevamente.');
   }
 }));

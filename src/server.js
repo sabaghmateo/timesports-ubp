@@ -42,6 +42,8 @@ if (require.main === module) {
     app.listen(port, () => console.log(`Servidor en http://localhost:${port} · Base de datos: ${descripcion()}`));
     // Libera automáticamente los turnos cuya seña no se acreditó a tiempo (además de hacerlo en cada consulta).
     setInterval(() => R.liberarVencidas().catch((e) => console.error('[liberarVencidas]', e.message)), 60000).unref();
+    // Respaldo: si Google Calendar estuvo caído, vuelve a subir al calendario del complejo lo que faltó.
+    setInterval(() => require('./gcal').reconciliar().catch((e) => console.error('[gcal reconciliar]', e.message)), 5 * 60000).unref();
   }).catch((e) => { console.error('No se pudo inicializar la base de datos:', e.message); process.exit(1); });
 }
 app.ready = ready;

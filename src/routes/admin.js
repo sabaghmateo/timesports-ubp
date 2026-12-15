@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { db } = require('../db');
 const R = require('../reservas');
 const { requerirAdmin } = require('../auth');
-const { wrap, HttpError, ahoraLocal, fechaValida } = require('../util');
+const { wrap, HttpError, ahoraLocal } = require('../util');
 const gcal = require('../gcal');
 const { estadisticas } = require('../estadisticas');
 
@@ -11,15 +11,6 @@ router.use(requerirAdmin);
 router.get('/grilla', wrap(async (req, res) => res.json(await R.grilla(String(req.query.fecha || ahoraLocal().fecha)))));
 
 router.get('/estadisticas', wrap(async (_req, res) => res.json(await estadisticas())));
-
-// Google Calendar del complejo (Service Account). Sin credenciales: habilitado = false.
-router.get('/google', (_req, res) => res.json({ habilitado: gcal.adminHabilitado() }));
-router.post('/google/sincronizar', wrap(async (req, res) => {
-  if (!gcal.adminHabilitado()) throw new HttpError(503, 'Google Calendar no está configurado');
-  const fecha = String((req.body && req.body.fecha) || ahoraLocal().fecha);
-  if (!fechaValida(fecha)) throw new HttpError(400, 'Fecha inválida');
-  res.json(await gcal.sincronizarDia(fecha));
-}));
 
 // Configuración del complejo (dirección y % de seña, cada uno opcional). La dirección se usa como ubicación de los eventos de Google Calendar (cliente y complejo).
 router.put('/configuracion', wrap(async (req, res) => {

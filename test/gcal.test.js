@@ -21,6 +21,7 @@ const falso = {
     events: {
       insert: async (p) => { const id = 'ev' + ++seq; llamadas.push(['insert', p.calendarId, id, p.requestBody, auth]); return { data: { id } }; },
       update: async (p) => { llamadas.push(['update', p.calendarId, p.eventId, p.requestBody, auth]); return { data: { id: p.eventId } }; },
+      patch: async (p) => { llamadas.push(['patch', p.calendarId, p.eventId, p.requestBody, auth]); return { data: { id: p.eventId } }; },
       delete: async (p) => { llamadas.push(['delete', p.calendarId, p.eventId, null, auth]); return {}; },
     },
   }),
@@ -50,9 +51,9 @@ test('sin credenciales: degradación elegante con enlace de respaldo y sin llama
   assert.equal(c.body.modo, 'enlace');
   assert.equal((await t.call('GET', '/api/google/estado', null, ck)).body.habilitado, false);
   assert.match((await t.call('GET', '/api/google/conectar', null, ck)).location, /gcal=sin_config/);
+  // El botón/endpoint manual de sincronización ya no existe
   const adm = await t.admin();
-  assert.equal((await t.call('GET', '/api/admin/google', null, adm)).body.habilitado, false);
-  assert.equal((await t.call('POST', '/api/admin/google/sincronizar', {}, adm)).status, 503);
+  assert.equal((await t.call('POST', '/api/admin/google/sincronizar', {}, adm)).status, 404);
   await esperar();
   assert.equal(llamadas.length, 0);
 });
@@ -67,42 +68,88 @@ test('el enlace de respaldo solo aparece en reservas confirmadas y es solo del d
   assert.equal(mias[0].calendar_link, null);
 });
 
-test('administrador: confirmar crea el evento en el calendario del complejo y la cancelación del cliente lo elimina', async () => {
+const CAL = 'complejo@group.calendar.google.com';
+
+test('complejo: la reserva crea el evento con datos financieros y el pago del saldo lo actualiza (patch)', async () => {
   conGoogle(true); llamadas.length = 0;
   const r = await t.reservar(4, t.dias(5), 'F7', 4);
-  const id = r.body.reserva.id;
+  const id = r.body.reserva.id, ck = await t.sesion(4);
   await esperar();
-  const ins = llamadas.find((l) => l[0] === 'insert');
-  assert.ok(ins, 'se creó el evento');
-  assert.equal(ins[1], 'complejo@group.calendar.google.com');
-  assert.match(ins[3].summary, /7[ABC] · Gomez4 Ana/);
+  const ins = llamadas.find((l) => l[0] === 'insert' && l[1] === CAL);
+  assert.ok(ins, 'se creó el evento al reservar');
+  assert.match(ins[3].summary, /^Timesports · Fútbol 7 - Cancha 7[ABC] \(Ana Gomez4\)$/);
   assert.equal(ins[3].start.timeZone, 'America/Argentina/Buenos_Aires');
   assert.equal(ins[4].o.email, 'sa@proy.iam.gserviceaccount.com');
   assert.match(ins[4].o.key, /BEGIN PRIVATE KEY-----\nabc\n/);   // \n escapados convertidos
+  for (const txt of [`Reserva #${id}`, 'Cancha 7', 'Cliente: Ana Gomez4', 'g4@x.com', '3511234567', 'Seña abonada', 'Seña abonada: $7000', 'Saldo restante pendiente: $28000'])
+    assert.ok(ins[3].description.includes(txt), `la descripción incluye "${txt}"`);
   assert.equal((await evento(id)).a, ins[2]);
 
-  await t.call('POST', `/api/reservas/${id}/cancelar`, null, await t.sesion(4));
+  llamadas.length = 0;
+  assert.equal((await t.call('POST', `/api/reservas/${id}/pagar-saldo`, null, ck)).status, 200);
   await esperar();
-  assert.ok(llamadas.some((l) => l[0] === 'delete' && l[2] === ins[2] && l[1] === 'complejo@group.calendar.google.com'));
-  assert.equal((await evento(id)).a, null);
+  const pat = llamadas.find((l) => l[0] === 'patch' && l[1] === CAL && l[2] === ins[2]);
+  assert.ok(pat, 'el mismo evento se actualiza con patch');
+  assert.ok(pat[3].description.includes('Pago completo (100%)'));
+  assert.ok(pat[3].description.includes('Total abonado: $35000 (Saldo pendiente: $0)'));
+  assert.equal(llamadas.filter((l) => l[0] === 'insert').length, 0, 'no se duplica');
 });
 
-test('administrador: sincronizar el día sube las reservas que faltaban (y es idempotente)', async () => {
+test('complejo: al cancelar el evento NO se borra; queda como CANCELADA con la seña retenida', async () => {
+  conGoogle(true); llamadas.length = 0;
+  const r = await t.reservar(20, t.dias(5), 'F5', 9);
+  const id = r.body.reserva.id;
+  await esperar();
+  const evId = (await evento(id)).a;
+  assert.ok(evId);
+  llamadas.length = 0;
+  await t.call('POST', `/api/reservas/${id}/cancelar`, null, await t.sesion(20));
+  await esperar();
+  assert.ok(!llamadas.some((l) => l[0] === 'delete' && l[1] === CAL), 'no se elimina del calendario del complejo');
+  const pat = llamadas.find((l) => l[0] === 'patch' && l[1] === CAL && l[2] === evId);
+  assert.ok(pat);
+  assert.match(pat[3].summary, /^\[CANCELADA - CANCHA LIBERADA\] Fútbol 5 - Cancha 5[ABC] \(Ana Gomez20\)$/);
+  assert.equal(pat[3].colorId, '8');
+  for (const txt of ['CANCELADA (Horario disponible nuevamente)', 'Cancelada por el cliente', 'Seña abonada/retenida: $5000'])
+    assert.ok(pat[3].description.includes(txt), `incluye "${txt}"`);
+  assert.equal((await evento(id)).a, evId, 'se conserva la referencia al evento');
+});
+
+test('complejo: reserva sin pago que vence queda registrada como cancelada por vencimiento ($0)', async () => {
+  conGoogle(true); llamadas.length = 0;
+  const { liberarVencidas } = require('../src/reservas');
+  // Reserva pendiente de pago (como con Mercado Pago): se inserta sin pago y con plazo ya vencido.
+  const f = t.dias(7);
+  const u = (await db.prepare("SELECT id FROM usuarios WHERE email = 'g4@x.com'").get()).id;
+  const cancha = await db.prepare("SELECT id FROM canchas WHERE codigo = '5C'").get();
+  const row = await db.prepare(`INSERT INTO reservas (id_usuario, id_cancha, id_horario, fecha, precio, monto_senia, pagado_total, estado, expira_en)
+    VALUES (?,?,?,?,25000,5000,0,'pendiente_pago',?) RETURNING id`).get(u, cancha.id, 5, f, Date.now() + 600000);
+  await gcal.sincronizar(row.id);
+  const ins = llamadas.find((l) => l[0] === 'insert' && l[1] === CAL);
+  assert.ok(ins[3].description.includes('Pendiente de seña'));
+  await db.prepare('UPDATE reservas SET expira_en = ? WHERE id = ?').run(Date.now() - 1000, row.id);
+  llamadas.length = 0;
+  await liberarVencidas();
+  await esperar();
+  const pat = llamadas.find((l) => l[0] === 'patch' && l[1] === CAL);
+  assert.match(pat[3].summary, /^\[CANCELADA - CANCHA LIBERADA\]/);
+  assert.ok(pat[3].description.includes('Cancelada por vencimiento de plazo de pago'));
+  assert.ok(pat[3].description.includes('Sin pago registrado: $0'));
+  assert.ok(!llamadas.some((l) => l[0] === 'delete'));
+});
+
+test('complejo: reconciliar sube las reservas que faltaban por una caída de Google (idempotente)', async () => {
   conGoogle(false);
   const f = t.dias(8);
   const a = await t.reservar(5, f), b = await t.reservar(6, f);
   await esperar();
   assert.equal((await evento(a.body.reserva.id)).a, null);
   conGoogle(true); llamadas.length = 0;
-  const adm = await t.admin();
-  assert.equal((await t.call('GET', '/api/admin/google', null, adm)).body.habilitado, true);
-  assert.equal((await t.call('POST', '/api/admin/google/sincronizar', { fecha: 'x' }, adm)).status, 400);
-  const s = await t.call('POST', '/api/admin/google/sincronizar', { fecha: f }, adm);
-  assert.deepEqual([s.body.pendientes, s.body.sincronizadas, s.body.errores], [2, 2, 0]);
+  assert.ok(await gcal.reconciliar() >= 2);
   assert.ok((await evento(a.body.reserva.id)).a && (await evento(b.body.reserva.id)).a);
-  const otra = await t.call('POST', '/api/admin/google/sincronizar', { fecha: f }, adm);
-  assert.equal(otra.body.pendientes, 0);
-  assert.equal((await t.call('POST', '/api/admin/google/sincronizar', { fecha: f })).status, 401);
+  llamadas.length = 0;
+  await gcal.reconciliar();
+  assert.equal(llamadas.filter((l) => l[0] === 'insert' && l[3].description.includes(`#${a.body.reserva.id}\n`)).length, 0);
 });
 
 test('cliente: OAuth vincula la cuenta, crea el evento con recordatorios y lo borra al cancelar', async () => {
@@ -144,7 +191,8 @@ test('cliente: OAuth vincula la cuenta, crea el evento con recordatorios y lo bo
   assert.match(ins[3].summary, /Fútbol 9 - Cancha 9[ABC]/);
   assert.equal(ins[3].location, 'Av. Siempre Viva 742, Córdoba');
   assert.equal(ins[3].start.dateTime, `${f}T15:00:00`);
-  assert.deepEqual(ins[3].reminders.overrides.map((o) => o.minutes), [60, 1440]);
+  assert.deepEqual(ins[3].reminders.overrides.map((o) => o.minutes), [120]);   // un único recordatorio, 2 h antes
+  assert.equal(ins[3].reminders.useDefault, false);
   assert.equal(ins[4].cred.refresh_token, 'rt-secreto-abc');
   assert.equal((await evento(id)).u, ins[2]);
   assert.equal((await t.call('GET', '/api/reservas/mias', null, ck)).body.reservas[0].en_google_calendar, true);
@@ -155,12 +203,22 @@ test('cliente: OAuth vincula la cuenta, crea el evento con recordatorios y lo bo
   assert.ok(llamadas.some((l) => l[0] === 'update' && l[2] === ins[2]));
   assert.equal(llamadas.filter((l) => l[0] === 'insert' && l[1] === 'primary').length, 1);
 
-  // Cancelar elimina el evento del cliente y el del complejo.
+  // Pagar el saldo actualiza (patch) el evento del cliente.
+  llamadas.length = 0;
+  await t.call('POST', `/api/reservas/${id}/pagar-saldo`, null, ck);
+  await esperar();
+  const pc = llamadas.find((l) => l[0] === 'patch' && l[1] === 'primary' && l[2] === ins[2]);
+  assert.ok(pc && pc[3].description.includes('Pago completo (100%)'));
+
+  // Cancelar: se elimina del calendario del cliente; el del complejo se conserva como cancelado.
   llamadas.length = 0;
   await t.call('POST', `/api/reservas/${id}/cancelar`, null, ck);
   await esperar();
   assert.ok(llamadas.some((l) => l[0] === 'delete' && l[1] === 'primary' && l[2] === ins[2]));
-  assert.deepEqual(await evento(id), { u: null, a: null });
+  assert.ok(!llamadas.some((l) => l[0] === 'delete' && l[1] === CAL));
+  assert.ok(llamadas.some((l) => l[0] === 'patch' && l[1] === CAL && /^\[CANCELADA/.test(l[3].summary)));
+  const fin = await evento(id);
+  assert.equal(fin.u, null); assert.ok(fin.a);
 
   assert.equal((await t.call('POST', '/api/google/desvincular', null, ck)).status, 200);
   assert.equal((await t.call('GET', '/api/google/estado', null, ck)).body.vinculado, false);
@@ -168,7 +226,7 @@ test('cliente: OAuth vincula la cuenta, crea el evento con recordatorios y lo bo
 
 test('un fallo de Google nunca bloquea reservar ni cancelar', async () => {
   conGoogle(true);
-  const roto = { ...falso, calendar: () => ({ events: { insert: async () => { throw new Error('boom'); }, delete: async () => { throw new Error('boom'); }, update: async () => { throw new Error('boom'); } } }) };
+  const roto = { ...falso, calendar: () => ({ events: { insert: async () => { throw new Error('boom'); }, patch: async () => { throw new Error('boom'); }, delete: async () => { throw new Error('boom'); }, update: async () => { throw new Error('boom'); } } }) };
   gcal._inyectar(roto);
   const log = console.error; console.error = () => {};
   try {
@@ -211,7 +269,7 @@ test('el admin edita la dirección del complejo y los eventos de Google la usan'
   const r = await t.reservar(5, t.dias(6), 'F5', 4);
   assert.equal(r.status, 201);
   assert.equal(new URL(r.body.reserva.calendar_link).searchParams.get('location'), 'Bv. San Juan 1234, Córdoba');
-  await gcal.sincronizarAdmin(r.body.reserva.id);
+  await esperar();
   const ins = llamadas.find((l) => l[0] === 'insert' && l[1] === 'complejo@group.calendar.google.com');
   assert.equal(ins[3].location, 'Bv. San Juan 1234, Córdoba');
 

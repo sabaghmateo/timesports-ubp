@@ -1,4 +1,4 @@
-const { db, tx } = require('./db');
+const { db, tx, fueraDeTx } = require('./db');
 const { ahoraLocal, fechaValida, turnoPasado, epochLocal, idValido, HttpError } = require('./util');
 const gcal = require('./gcal');
 
@@ -25,8 +25,10 @@ const ACTIVA = `(r.estado = 'confirmada' OR (r.estado = 'pendiente_pago' AND r.e
 
 /** Cancela las reservas pendientes cuyo plazo de pago venció (libera el turno). */
 async function liberarVencidas() {
-  await db.prepare(`UPDATE reservas SET estado = 'cancelada'
-              WHERE estado = 'pendiente_pago' AND expira_en <= ?`).run(Date.now());
+  const { rows } = await db.prepare(`UPDATE reservas SET estado = 'cancelada', motivo_cancelacion = 'vencimiento'
+              WHERE estado = 'pendiente_pago' AND expira_en <= ? RETURNING id`).run(Date.now());
+  // Google Calendar del complejo: el evento queda como "cancelado" (sin tocar la transacción en curso, si la hay).
+  for (const { id } of rows) fueraDeTx(() => gcal.sincronizar(id));
 }
 
 async function precioDe(tipo) {
@@ -97,6 +99,7 @@ function registrarPagoTx(idReserva, concepto, monto, { estado, proveedor, mpPaym
 async function crear({ usuarioId, tipo, fecha, idHorario, canchaPreferida, pagoInmediato, contactoAlt = {} }) {
   const h = await validarTurno(tipo, fecha, idHorario);
   const minutos = minutosRetencion();
+  await liberarVencidas();   // fuera de la transacción: así los eventos de Google se actualizan con datos ya confirmados
   const reserva = await tx(async () => {
     await liberarVencidas();
     const libres = await canchasLibres(tipo, fecha, h.id);
@@ -113,7 +116,7 @@ async function crear({ usuarioId, tipo, fecha, idHorario, canchaPreferida, pagoI
     if (pagoInmediato) await registrarPagoTx(info.id, 'senia', senia, { estado: 'aprobado', proveedor: 'simulado' });
     return obtener(info.id);
   });
-  if (reserva.estado === 'confirmada') gcal.alConfirmar(reserva.id);   // Google Calendar del complejo (sin bloquear)
+  gcal.sincronizar(reserva.id);   // Google Calendar del complejo (sin bloquear)
   return reserva;
 }
 
@@ -156,16 +159,16 @@ async function deUsuario(uid) {
 }
 
 /** Cancela la reserva. La seña abonada NO se devuelve (queda registrada en pagos). */
-async function cancelar(id) {
+async function cancelar(id, motivo = 'cliente') {
   const antes = await obtener(id);
   const r = await tx(async () => {
     const r = await obtener(id);
     if (!r) throw new HttpError(404, 'Reserva inexistente');
     if (r.estado === 'cancelada') return r;
-    await db.prepare(`UPDATE reservas SET estado = 'cancelada', expira_en = NULL WHERE id = ?`).run(id);
+    await db.prepare(`UPDATE reservas SET estado = 'cancelada', expira_en = NULL, motivo_cancelacion = ? WHERE id = ?`).run(motivo, id);
     return obtener(id);
   });
-  if (antes && antes.estado !== 'cancelada') gcal.alCancelar(id);   // elimina los eventos de Google Calendar
+  if (antes && antes.estado !== 'cancelada') gcal.sincronizar(id);   // cliente: se elimina el evento; complejo: queda como cancelado
   return r;
 }
 
@@ -197,7 +200,7 @@ async function registrarPago(idReserva, concepto, { proveedor = 'simulado', mpPa
     } else throw new HttpError(400, 'Concepto de pago inválido');
     return obtener(idReserva);
   });
-  if (concepto === 'senia' && r.estado === 'confirmada' && (!antes || antes.estado !== 'confirmada')) gcal.alConfirmar(idReserva);
+  if (!antes || antes.estado !== r.estado || antes.pagado_total !== r.pagado_total) gcal.sincronizar(idReserva);   // seña o saldo pagados
   return r;
 }
 

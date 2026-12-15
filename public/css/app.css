@@ -423,7 +423,6 @@ table.g th.g2 b { font-size:.95rem; color:#fff; }
 .adm-tabs button:hover, .seg-mini button:hover { color:#fff; }
 .adm-tabs button.activo, .seg-mini button.activo { background:linear-gradient(135deg,#22e07a,#12b85e); color:#04140c; }
 .adm-tabs button:focus-visible, .seg-mini button:focus-visible { outline:2px solid #22e07a; outline-offset:2px; }
-.gcal-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-bottom:1rem; font-size:.85rem; color:rgba(255,255,255,.7); }
 .est-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem; }
 .est-grid .ancho { grid-column:1 / -1; }
 @media (max-width:900px) { .est-grid { grid-template-columns:1fr; } }

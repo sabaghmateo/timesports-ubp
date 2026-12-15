@@ -21,7 +21,7 @@ async function procesarPago(paymentId) {
   }
   // Seña rechazada/cancelada: se libera el turno retenido. Un saldo rechazado no cambia nada.
   if (['rejected', 'cancelled'].includes(p.status) && ref.concepto === 'senia' && r.estado === 'pendiente_pago')
-    return await R.cancelar(ref.idReserva);
+    return await R.cancelar(ref.idReserva, 'pago_rechazado');
   return r;
 }
 

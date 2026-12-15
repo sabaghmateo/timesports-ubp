@@ -177,7 +177,7 @@ $('f-direccion').onsubmit = async (e) => {
   $('f-prev').onclick = () => { $('fecha').value = dia($('fecha').value, -1); cargarGrilla(); };
   $('f-next').onclick = () => { $('fecha').value = dia($('fecha').value, 1); cargarGrilla(); };
   $('f-hoy').onclick = () => { $('fecha').value = hoy; cargarGrilla(); };
-  cargarPrecios(); cargarDireccion(); cargarGrilla(); iniciarGoogle();
+  cargarPrecios(); cargarDireccion(); cargarGrilla();
 })();
 
 /* ---------- Pestañas: Reservas / Estadísticas ---------- */
@@ -190,17 +190,3 @@ function mostrarTab(est) {
 }
 $('tab-res').onclick = () => mostrarTab(false);
 $('tab-est').onclick = () => mostrarTab(true);
-
-/* ---------- Google Calendar del complejo (solo si hay credenciales configuradas) ---------- */
-async function iniciarGoogle() {
-  try { if (!(await api('/api/admin/google')).habilitado) return; } catch { return; }
-  $('gcal-bar').classList.remove('d-none');
-  $('btn-gcal-sync').onclick = async () => {
-    const b = $('btn-gcal-sync'); b.disabled = true; $('gcal-msg').textContent = 'Sincronizando…';
-    try {
-      const r = await api('/api/admin/google/sincronizar', { method: 'POST', body: { fecha: $('fecha').value } });
-      $('gcal-msg').textContent = r.pendientes ? `${r.sincronizadas} de ${r.pendientes} reservas agregadas` + (r.errores ? ` (${r.errores} con error)` : '') : 'Todo el día ya estaba sincronizado';
-    } catch (e) { $('gcal-msg').textContent = e.message; }
-    b.disabled = false;
-  };
-}
