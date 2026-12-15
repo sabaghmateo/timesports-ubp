@@ -56,6 +56,28 @@
     </aside>
   </div>
 
+  <section class="adm-card mt-3" aria-label="Google Calendar del Complejo" id="card-gcal">
+    <h2>Google Calendar del Complejo</h2>
+    <p class="sub">Todas las reservas (pasadas, futuras y canceladas) se mantienen sincronizadas solas en el calendario “Reservas Timesports” de la cuenta que conectes.</p>
+    <div id="gcal-estado" class="small" role="status">Cargando…</div>
+    <div id="gcal-desconectado" class="d-none mt-2">
+      <a class="btn-tw" id="gcal-conectar" href="/api/google/admin/conectar" style="display:inline-block;width:auto">Conectar Google Calendar del Complejo</a>
+    </div>
+    <div id="gcal-conectado" class="d-none mt-2">
+      <form id="f-gcal-sync" class="dir-form align-items-end">
+        <div><label for="gcal-desde" class="small">Desde</label><input type="date" class="form-control" id="gcal-desde"></div>
+        <div><label for="gcal-hasta" class="small">Hasta</label><input type="date" class="form-control" id="gcal-hasta"></div>
+        <button class="btn-tw" type="submit" style="width:auto">Sincronizar período</button>
+      </form>
+      <p class="small mt-1 mb-2" style="color:rgba(255,255,255,.55)">Sin fechas se sincroniza todo el historial.</p>
+      <div class="d-flex flex-wrap gap-2">
+        <a class="icon-btn" href="https://calendar.google.com" target="_blank" rel="noopener">Abrir Google Calendar</a>
+        <button type="button" class="icon-btn" id="gcal-desconectar">Desconectar / Cambiar cuenta</button>
+      </div>
+    </div>
+    <div id="gcal-msg" class="small mt-2" style="color:#22e07a" role="status"></div>
+  </section>
+
   <section class="adm-card mt-3" aria-label="Datos del complejo">
     <h2>Dirección del complejo</h2>
     <p class="sub">Se usa como ubicación de los eventos de Google Calendar (clientes y complejo).</p>

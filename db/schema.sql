@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS reservas ( -- Relacion N a 1 usuarios,canchas y horar
   contacto_alt_nombre   TEXT,                    -- contacto alternativo (opcional)
   contacto_alt_telefono TEXT,
   google_event_id       TEXT,                    -- evento en el Google Calendar del cliente
-  google_event_admin_id TEXT,                    -- evento en el calendario del complejo
+  google_event_id_complejo TEXT,                 -- evento en el calendario del complejo (cuenta conectada por el admin)
   creado_en     TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
 );
 

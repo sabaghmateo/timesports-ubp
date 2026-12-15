@@ -117,7 +117,7 @@ async function init() {
 
   // Migraciones para bases creadas con versiones anteriores del esquema.
   const cols = await columnas('reservas');
-  for (const c of ['contacto_alt_nombre', 'contacto_alt_telefono', 'google_event_id', 'google_event_admin_id', 'motivo_cancelacion'])
+  for (const c of ['contacto_alt_nombre', 'contacto_alt_telefono', 'google_event_id', 'google_event_id_complejo', 'motivo_cancelacion'])
     if (!cols.includes(c)) await db.exec(`ALTER TABLE reservas ADD COLUMN IF NOT EXISTS ${c} TEXT`);
   if (!cols.includes('monto_senia')) {
     // Seña (20%) y pagos: las reservas confirmadas previas se tratan como si hubieran abonado la seña.

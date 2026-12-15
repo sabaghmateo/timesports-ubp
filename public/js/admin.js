@@ -177,7 +177,7 @@ $('f-direccion').onsubmit = async (e) => {
   $('f-prev').onclick = () => { $('fecha').value = dia($('fecha').value, -1); cargarGrilla(); };
   $('f-next').onclick = () => { $('fecha').value = dia($('fecha').value, 1); cargarGrilla(); };
   $('f-hoy').onclick = () => { $('fecha').value = hoy; cargarGrilla(); };
-  cargarPrecios(); cargarDireccion(); cargarGrilla();
+  cargarPrecios(); cargarDireccion(); cargarGrilla(); cargarGoogle();
 })();
 
 /* ---------- Pestañas: Reservas / Estadísticas ---------- */
@@ -190,3 +190,37 @@ function mostrarTab(est) {
 }
 $('tab-res').onclick = () => mostrarTab(false);
 $('tab-est').onclick = () => mostrarTab(true);
+
+/* ---------- Google Calendar del complejo (cuenta conectada por el administrador) ---------- */
+const GCAL_AVISOS = { ok: 'Cuenta conectada. Estamos volcando todo el historial de reservas al calendario en segundo plano.',
+  cancelado: 'La conexión con Google se canceló.', error: 'No se pudo conectar la cuenta de Google. Intentá nuevamente.', sin_config: 'Faltan GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET en el servidor.' };
+const gcalMsg = (m, error) => { $('gcal-msg').textContent = m || ''; $('gcal-msg').style.color = error ? '#ff7a7a' : '#22e07a'; };
+
+async function cargarGoogle() {
+  try {
+    const e = await api('/api/admin/google');
+    $('gcal-desconectado').classList.toggle('d-none', e.conectado);
+    $('gcal-conectado').classList.toggle('d-none', !e.conectado);
+    $('gcal-estado').textContent = e.conectado ? `Conectado a ${e.email || 'tu cuenta de Google'} (calendario: ${e.calendario})`
+      : e.habilitado ? 'No hay ninguna cuenta conectada.' : 'Google no está configurado en el servidor (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).';
+    if (!e.habilitado) $('gcal-desconectado').classList.add('d-none');
+  } catch (err) { $('gcal-estado').textContent = err.message; }
+}
+$('f-gcal-sync').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const b = ev.target.querySelector('button'); b.disabled = true; gcalMsg('Sincronizando…');
+  try {
+    const r = await api('/api/admin/google/sincronizar', { method: 'POST', body: { desde: $('gcal-desde').value || null, hasta: $('gcal-hasta').value || null } });
+    gcalMsg(`${r.sincronizadas} de ${r.total} reservas sincronizadas` + (r.errores ? ` (${r.errores} con error)` : ''), !!r.errores);
+  } catch (err) { gcalMsg(err.message, true); }
+  b.disabled = false;
+};
+$('gcal-desconectar').onclick = async () => {
+  if (!confirm('Se desconectará la cuenta actual. Al conectar otra cuenta se volcará todo el historial a su nuevo calendario. ¿Continuar?')) return;
+  try { await api('/api/admin/google/desconectar', { method: 'POST' }); gcalMsg('Cuenta desconectada.'); } catch (err) { gcalMsg(err.message, true); }
+  cargarGoogle();
+};
+(() => {
+  const q = new URLSearchParams(location.search).get('gcal');
+  if (q) { gcalMsg(GCAL_AVISOS[q] || '', q !== 'ok'); history.replaceState(null, '', location.pathname); }
+})();

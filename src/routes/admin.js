@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { db } = require('../db');
 const R = require('../reservas');
 const { requerirAdmin } = require('../auth');
-const { wrap, HttpError, ahoraLocal } = require('../util');
+const { wrap, HttpError, ahoraLocal, fechaValida } = require('../util');
 const gcal = require('../gcal');
 const { estadisticas } = require('../estadisticas');
 
@@ -11,6 +11,17 @@ router.use(requerirAdmin);
 router.get('/grilla', wrap(async (req, res) => res.json(await R.grilla(String(req.query.fecha || ahoraLocal().fecha)))));
 
 router.get('/estadisticas', wrap(async (_req, res) => res.json(await estadisticas())));
+
+// Google Calendar del complejo: el administrador conecta su cuenta (OAuth) desde el panel.
+router.get('/google', wrap(async (_req, res) => res.json(await gcal.estadoAdmin())));
+router.post('/google/sincronizar', wrap(async (req, res) => {
+  const { desde, hasta } = req.body || {};
+  for (const f of [desde, hasta]) if (f && !fechaValida(String(f))) throw new HttpError(400, 'Fecha inválida');
+  if (desde && hasta && desde > hasta) throw new HttpError(400, 'El rango de fechas es inválido');
+  if (!(await gcal.estadoAdmin()).conectado) throw new HttpError(409, 'Primero conectá la cuenta de Google del complejo');
+  res.json(await gcal.sincronizarPeriodo(desde || null, hasta || null));
+}));
+router.post('/google/desconectar', wrap(async (_req, res) => { await gcal.desconectarAdmin(); res.json(await gcal.estadoAdmin()); }));
 
 // Configuración del complejo (dirección y % de seña, cada uno opcional). La dirección se usa como ubicación de los eventos de Google Calendar (cliente y complejo).
 router.put('/configuracion', wrap(async (req, res) => {

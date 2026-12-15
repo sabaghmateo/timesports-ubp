@@ -86,6 +86,6 @@ test('migración: columnas de Google Calendar y tabla de tokens, idempotente', a
   const { db, init } = require('../src/db');
   await init(); await init();
   const cols = (await db.prepare(`SELECT column_name FROM information_schema.columns WHERE table_name = 'reservas'`).all()).map((c) => c.column_name);
-  assert.ok(cols.includes('google_event_id') && cols.includes('google_event_admin_id'));
+  assert.ok(cols.includes('google_event_id') && cols.includes('google_event_id_complejo'));
   assert.ok(await db.prepare(`SELECT 1 FROM information_schema.tables WHERE table_name = 'google_tokens'`).get());
 });

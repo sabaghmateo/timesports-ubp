@@ -155,7 +155,7 @@ test('migración: base previa sin columnas nuevas (idempotente, conserva reserva
   execFileSync(process.execPath, ['db/init.js'], { cwd: path.join(__dirname, '..'), env });   // 2da vez: idempotente
   const chk = new PGlite(dir);
   const names = (await chk.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'reservas'`)).rows.map((c) => c.column_name);
-  for (const c of ['contacto_alt_nombre', 'contacto_alt_telefono', 'monto_senia', 'pagado_total', 'google_event_id', 'google_event_admin_id'])
+  for (const c of ['contacto_alt_nombre', 'contacto_alt_telefono', 'monto_senia', 'pagado_total', 'google_event_id', 'google_event_id_complejo'])
     assert.ok(names.includes(c), 'falta la columna ' + c);
   // la reserva confirmada previa sigue ahí, con la seña del 20% abonada (una sola vez)
   const r = (await chk.query('SELECT monto_senia, pagado_total FROM reservas')).rows;
