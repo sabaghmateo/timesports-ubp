@@ -187,3 +187,36 @@ test('cifrado de tokens: ida y vuelta y detección de manipulación', () => {
   assert.notEqual(gcal.cifrar('1//token'), c);   // IV aleatorio
   assert.throws(() => gcal.descifrar(c.slice(0, -4) + 'AAAA'));
 });
+
+test('el admin edita la dirección del complejo y los eventos de Google la usan', async () => {
+  conGoogle(true);
+  const adm = await t.admin(), ck = await t.sesion(1);
+  // Sin dirección guardada: respaldo = COMPLEJO_DIRECCION
+  assert.equal((await t.call('GET', '/api/configuracion')).body.direccion, 'Av. Siempre Viva 742, Córdoba');
+
+  // Solo el admin puede editar
+  assert.equal((await t.call('PUT', '/api/admin/configuracion', { direccion: 'X' })).status, 401);
+  assert.equal((await t.call('PUT', '/api/admin/configuracion', { direccion: 'X' }, ck)).status, 403);
+  assert.equal((await t.call('PUT', '/api/admin/configuracion', { direccion: 123 }, adm)).status, 400);
+  assert.equal((await t.call('PUT', '/api/admin/configuracion', { direccion: 'x'.repeat(201) }, adm)).status, 400);
+
+  const put = await t.call('PUT', '/api/admin/configuracion', { direccion: '  Bv. San Juan   1234,  Córdoba ' }, adm);
+  assert.equal(put.status, 200);
+  assert.equal(put.body.direccion, 'Bv. San Juan 1234, Córdoba');
+  assert.equal((await t.call('GET', '/api/configuracion')).body.direccion, 'Bv. San Juan 1234, Córdoba');
+
+  // Evento del cliente y del complejo (tiempo real, sin reiniciar)
+  llamadas.length = 0;
+  await t.call('POST', '/api/auth/login', { email: 'g1@x.com', password: 'password123' });
+  const r = await t.reservar(5, t.dias(6), 'F5', 4);
+  assert.equal(r.status, 201);
+  assert.equal(new URL(r.body.reserva.calendar_link).searchParams.get('location'), 'Bv. San Juan 1234, Córdoba');
+  await gcal.sincronizarAdmin(r.body.reserva.id);
+  const ins = llamadas.find((l) => l[0] === 'insert' && l[1] === 'complejo@group.calendar.google.com');
+  assert.equal(ins[3].location, 'Bv. San Juan 1234, Córdoba');
+
+  // Vacía → vuelve al respaldo
+  await t.call('PUT', '/api/admin/configuracion', { direccion: '' }, adm);
+  assert.equal((await t.call('GET', '/api/configuracion')).body.direccion, 'Av. Siempre Viva 742, Córdoba');
+  conGoogle(false);
+});

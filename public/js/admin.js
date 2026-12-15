@@ -142,6 +142,21 @@ $('f-precios').onsubmit = async (e) => {
   catch (err) { alerta(err.message); }
 };
 
+/* ---------- Dirección del complejo ---------- */
+async function cargarDireccion() {
+  try { $('direccion').value = (await api('/api/configuracion')).direccion; } catch { /* se muestra vacío */ }
+}
+$('f-direccion').onsubmit = async (e) => {
+  e.preventDefault();
+  const b = e.target.querySelector('button'); b.disabled = true;
+  try {
+    const r = await api('/api/admin/configuracion', { method: 'PUT', body: { direccion: $('direccion').value } });
+    $('direccion').value = r.direccion;
+    $('ok-direccion').textContent = 'Dirección guardada ✔'; setTimeout(() => ($('ok-direccion').textContent = ''), 3000);
+  } catch (err) { alerta(err.message); }
+  b.disabled = false;
+};
+
 (async () => {
   const u = await cargarNav();
   if (!u) return (location.href = '/login.html?rol=admin');
@@ -152,7 +167,7 @@ $('f-precios').onsubmit = async (e) => {
   $('f-prev').onclick = () => { $('fecha').value = dia($('fecha').value, -1); cargarGrilla(); };
   $('f-next').onclick = () => { $('fecha').value = dia($('fecha').value, 1); cargarGrilla(); };
   $('f-hoy').onclick = () => { $('fecha').value = hoy; cargarGrilla(); };
-  cargarPrecios(); cargarGrilla(); iniciarGoogle();
+  cargarPrecios(); cargarDireccion(); cargarGrilla(); iniciarGoogle();
 })();
 
 /* ---------- Pestañas: Reservas / Estadísticas ---------- */

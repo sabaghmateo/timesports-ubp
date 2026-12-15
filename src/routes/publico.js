@@ -18,4 +18,8 @@ router.get('/previsualizar', wrap(async (req, res) => {
   res.json(await R.previsualizar(String(tipo), String(fecha), Number(horario)));
 }));
 
+// Datos públicos del complejo (la dirección la edita el administrador desde su panel).
+router.get('/configuracion', wrap(async (_req, res) =>
+  res.json({ nombre: process.env.COMPLEJO_NOMBRE || 'Timesports', direccion: await require('../gcal').direccion() })));
+
 module.exports = router;

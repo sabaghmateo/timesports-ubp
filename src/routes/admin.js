@@ -21,6 +21,17 @@ router.post('/google/sincronizar', wrap(async (req, res) => {
   res.json(await gcal.sincronizarDia(fecha));
 }));
 
+// Dirección del complejo: se usa como ubicación de los eventos de Google Calendar (cliente y complejo).
+router.put('/configuracion', wrap(async (req, res) => {
+  const d = (req.body || {}).direccion;
+  if (typeof d !== 'string') throw new HttpError(400, 'Dirección inválida');
+  const direccion = d.replace(/\s+/g, ' ').trim();
+  if (direccion.length > 200) throw new HttpError(400, 'La dirección no puede superar los 200 caracteres');
+  await db.prepare(`INSERT INTO configuracion_complejo (clave, valor) VALUES ('direccion', ?)
+                    ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`).run(direccion);
+  res.json({ nombre: process.env.COMPLEJO_NOMBRE || 'Timesports', direccion: await gcal.direccion() });
+}));
+
 router.get('/precios', wrap(async (_req, res) =>
   res.json({ tipos: await db.prepare('SELECT codigo, nombre, precio FROM tipos_cancha ORDER BY codigo').all() })));
 

@@ -7,7 +7,7 @@ const { wrap, HttpError } = require('../util');
 const { limpiarCliente, limpiarContactoAlt } = require('../validar');
 const gcal = require('../gcal');
 
-const publica = (r) => ({
+const publica = async (r) => ({
   id: r.id, fecha: r.fecha, hora_inicio: r.hora_inicio, hora_fin: r.hora_fin, tipo: r.tipo, cancha: r.cancha,
   estado: r.estado, pasada: r.pasada,
   // Plazos: la seña vence en expira_en (solo pendiente_pago); el saldo online puede pagarse hasta limite_saldo.
@@ -17,7 +17,7 @@ const publica = (r) => ({
   nombre: r.nombre, apellido: r.apellido, email: r.email, telefono: r.telefono,
   contacto_alt_nombre: r.contacto_alt_nombre, contacto_alt_telefono: r.contacto_alt_telefono,
   // Google Calendar: enlace de respaldo (sin credenciales) y si ya está sincronizada con su calendario.
-  calendar_link: r.estado === 'confirmada' && !r.pasada ? gcal.enlaceCalendar(r) : null,
+  calendar_link: r.estado === 'confirmada' && !r.pasada ? await gcal.enlaceCalendar(r) : null,
   en_google_calendar: !!r.google_event_id,
 });
 
@@ -39,7 +39,7 @@ router.post('/', requerirLogin, wrap(async (req, res) => {
   await db.prepare('UPDATE usuarios SET nombre=?, apellido=?, telefono=? WHERE id=?')
     .run(datos.nombre, datos.apellido, datos.telefono, usuarioId);
 
-  if (!pago) return res.status(201).json({ reserva: publica(await R.obtener(r.id)), pago: null });
+  if (!pago) return res.status(201).json({ reserva: await publica(await R.obtener(r.id)), pago: null });
 
   try {
     const pref = await mp.crearPreferencia({
@@ -47,7 +47,7 @@ router.post('/', requerirLogin, wrap(async (req, res) => {
       titulo: `Seña ${R.PORCENTAJE_SENIA}% - Cancha ${r.cancha} - ${r.fecha} ${r.hora_inicio}`,
     });
     await R.registrarPreferencia(r.id, 'senia', r.monto_senia, pref.id);
-    res.status(201).json({ reserva: publica(await R.obtener(r.id)), pago: { url: pref.url } });
+    res.status(201).json({ reserva: await publica(await R.obtener(r.id)), pago: { url: pref.url } });
   } catch (e) {
     console.error(e);
     await R.cancelar(r.id);
@@ -55,7 +55,7 @@ router.post('/', requerirLogin, wrap(async (req, res) => {
   }
 }));
 
-router.get('/mias', requerirLogin, wrap(async (req, res) => res.json({ reservas: (await R.deUsuario(req.usuario.id)).map(publica) })));
+router.get('/mias', requerirLogin, wrap(async (req, res) => res.json({ reservas: await Promise.all((await R.deUsuario(req.usuario.id)).map(publica)) })));
 
 async function propia(req) {
   const r = await R.obtener(Number(req.params.id));
@@ -67,7 +67,7 @@ async function propia(req) {
 router.post('/:id/cancelar', requerirLogin, wrap(async (req, res) => {
   const r = await propia(req);
   if (r.estado !== 'cancelada' && r.pasada) throw new HttpError(400, 'El turno ya comenzó o pasó; no se puede cancelar');
-  res.json({ reserva: publica(await R.cancelar(r.id)) });
+  res.json({ reserva: await publica(await R.cancelar(r.id)) });
 }));
 
 // Agregar la reserva confirmada al Google Calendar del cliente.
@@ -77,12 +77,12 @@ router.post('/:id/cancelar', requerirLogin, wrap(async (req, res) => {
 router.post('/:id/calendario', requerirLogin, wrap(async (req, res) => {
   const r = await propia(req);
   if (r.estado !== 'confirmada' || r.pasada) throw new HttpError(409, 'Solo se pueden agendar reservas confirmadas y futuras');
-  const link = gcal.enlaceCalendar(r);
+  const link = await gcal.enlaceCalendar(r);
   if (!gcal.usuarioHabilitado()) return res.json({ modo: 'enlace', link });
   if (!(await gcal.vinculado(req.usuario.id))) return res.json({ modo: 'vincular', url: `/api/google/conectar?reserva=${r.id}`, link });
   try {
     await gcal.crearEventoCliente(r.id);
-    res.json({ modo: 'agendado', link, reserva: publica(await R.obtener(r.id)) });
+    res.json({ modo: 'agendado', link, reserva: await publica(await R.obtener(r.id)) });
   } catch (e) {
     console.error('[gcal]', e.message);
     res.json({ modo: 'enlace', link, aviso: 'No pudimos usar tu cuenta de Google; usá el enlace para agregarla manualmente.' });
@@ -99,7 +99,7 @@ router.post('/:id/pagar-saldo', requerirLogin, wrap(async (req, res) => {
     throw new HttpError(409, `El plazo para pagar el saldo online venció (${R.horasLimiteSaldo()} h antes del turno).`);
 
   if (!mp.habilitado()) {
-    return res.json({ reserva: publica(await R.registrarPago(r.id, 'saldo', { proveedor: 'simulado' })), pago: null });
+    return res.json({ reserva: await publica(await R.registrarPago(r.id, 'saldo', { proveedor: 'simulado' })), pago: null });
   }
   try {
     const pref = await mp.crearPreferencia({
@@ -108,7 +108,7 @@ router.post('/:id/pagar-saldo', requerirLogin, wrap(async (req, res) => {
       expiraEn: r.limite_saldo,   // Mercado Pago tampoco acepta el pago pasado el límite
     });
     await R.registrarPreferencia(r.id, 'saldo', r.saldo_restante, pref.id);
-    res.json({ reserva: publica(r), pago: { url: pref.url } });
+    res.json({ reserva: await publica(r), pago: { url: pref.url } });
   } catch (e) {
     console.error(e);
     throw new HttpError(502, 'No se pudo iniciar el pago con Mercado Pago. Intentá nuevamente.');

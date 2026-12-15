@@ -88,3 +88,11 @@ CREATE TABLE IF NOT EXISTS google_tokens ( -- relacion 1 a 1 con usuarios
   refresh_token TEXT NOT NULL,
   creado_en     TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
 );
+
+-- Datos editables del complejo desde el panel de administracion (clave/valor).
+-- 'direccion' vacia = aun no cargada: se usa COMPLEJO_DIRECCION (o 'Timesports') como respaldo.
+CREATE TABLE IF NOT EXISTS configuracion_complejo (
+  clave TEXT PRIMARY KEY,
+  valor TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO configuracion_complejo (clave, valor) VALUES ('direccion', '') ON CONFLICT DO NOTHING;

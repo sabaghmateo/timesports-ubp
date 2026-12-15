@@ -14,10 +14,16 @@ const NOMBRE_TIPO = { F5: 'Fútbol 5', F7: 'Fútbol 7', F9: 'Fútbol 9' };
 /* ---------- Configuración (leída de las variables de entorno en cada uso) ---------- */
 const base = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const redirectUri = () => process.env.GOOGLE_REDIRECT_URI || `${base()}/api/google/callback`;
-const complejo = () => ({
-  nombre: process.env.COMPLEJO_NOMBRE || 'Timesports',
-  direccion: process.env.COMPLEJO_DIRECCION || '',
-});
+const nombreComplejo = () => process.env.COMPLEJO_NOMBRE || 'Timesports';
+
+/** Dirección del complejo: la guardada por el administrador; si aún no se cargó, COMPLEJO_DIRECCION o 'Timesports'. */
+async function direccion() {
+  let guardada = '';
+  try { const f = await db.prepare("SELECT valor FROM configuracion_complejo WHERE clave = 'direccion'").get(); guardada = f ? String(f.valor).trim() : ''; }
+  catch (e) { console.error('[config]', e.message); }
+  return guardada || process.env.COMPLEJO_DIRECCION || 'Timesports';
+}
+const complejo = async () => ({ nombre: nombreComplejo(), direccion: await direccion() });
 
 /** Credenciales de la Service Account: JSON completo o (email + clave privada). */
 function cuentaServicio() {
@@ -74,10 +80,9 @@ const reserva = async (id) => (idValido(Number(id)) ? db.prepare(SELECT + ' WHER
 
 const inicio = (r) => `${r.fecha}T${r.hora_inicio}:00`;
 const fin = (r) => `${r.fecha}T${r.hora_fin}:00`;
-const titulo = (r) => `${complejo().nombre} · ${NOMBRE_TIPO[r.tipo] || r.tipo} - Cancha ${r.cancha}`;
+const titulo = (r) => `${nombreComplejo()} · ${NOMBRE_TIPO[r.tipo] || r.tipo} - Cancha ${r.cancha}`;
 
-function eventoCliente(r) {
-  const c = complejo();
+function eventoCliente(r, c) {
   return {
     summary: titulo(r),
     location: c.direccion || undefined,
@@ -89,10 +94,10 @@ function eventoCliente(r) {
   };
 }
 
-function eventoAdmin(r) {
+function eventoAdmin(r, c) {
   return {
     summary: `${r.cancha} · ${r.apellido} ${r.nombre}`,
-    location: complejo().direccion || undefined,
+    location: c.direccion || undefined,
     description: `Reserva #${r.id}\n${NOMBRE_TIPO[r.tipo] || r.tipo} - Cancha ${r.cancha}\n` +
       `Cliente: ${r.nombre} ${r.apellido}\nTel: ${r.telefono}\nEmail: ${r.email}\n` +
       `Total $${r.precio} · ${r.pagado_total ? 'Pagada al 100%' : `Señada ($${r.monto_senia})`}`,
@@ -102,9 +107,9 @@ function eventoAdmin(r) {
 }
 
 /** Enlace de respaldo (no requiere credenciales): abre Google Calendar con el evento precargado. */
-function enlaceCalendar(r) {
+async function enlaceCalendar(r) {
   const f = (fecha, hora) => `${fecha.replace(/-/g, '')}T${hora.replace(':', '')}00`;
-  const c = complejo();
+  const c = await complejo();
   const q = new URLSearchParams({
     action: 'TEMPLATE', text: titulo(r),
     dates: `${f(r.fecha, r.hora_inicio)}/${f(r.fecha, r.hora_fin)}`, ctz: TZ,
@@ -152,13 +157,14 @@ async function crearEventoCliente(idReserva) {
   if (!r || r.estado !== 'confirmada') throw new Error('La reserva no está confirmada');
   const cal = await calendarioUsuario(r.id_usuario);
   if (!cal) throw new Error('El usuario no vinculó su cuenta de Google');
+  const c = await complejo();
   if (r.google_event_id) {
     try {
-      await cal.events.update({ calendarId: 'primary', eventId: r.google_event_id, requestBody: eventoCliente(r) });
+      await cal.events.update({ calendarId: 'primary', eventId: r.google_event_id, requestBody: eventoCliente(r, c) });
       return r.google_event_id;
     } catch (e) { if (!sinEvento(e)) throw e; }   // el cliente lo borró a mano: se vuelve a crear
   }
-  const { data } = await cal.events.insert({ calendarId: 'primary', requestBody: eventoCliente(r) });
+  const { data } = await cal.events.insert({ calendarId: 'primary', requestBody: eventoCliente(r, c) });
   await db.prepare('UPDATE reservas SET google_event_id = ? WHERE id = ?').run(data.id, idReserva);
   return data.id;
 }
@@ -172,7 +178,7 @@ async function sincronizarAdmin(idReserva) {
   if (!r || r.estado !== 'confirmada' || r.google_event_admin_id || enCurso.has(idReserva)) return r && r.google_event_admin_id;
   enCurso.add(idReserva);
   try {
-    const { data } = await calendario(authAdmin()).events.insert({ calendarId: process.env.GOOGLE_CALENDAR_ID, requestBody: eventoAdmin(r) });
+    const { data } = await calendario(authAdmin()).events.insert({ calendarId: process.env.GOOGLE_CALENDAR_ID, requestBody: eventoAdmin(r, await complejo()) });
     await db.prepare('UPDATE reservas SET google_event_admin_id = ? WHERE id = ?').run(data.id, idReserva);
     return data.id;
   } finally { enCurso.delete(idReserva); }
@@ -213,7 +219,7 @@ const alConfirmar = (id) => (adminHabilitado() ? sincronizarAdmin(id).catch((e) 
 const alCancelar = (id) => eliminarEventos(id).catch((e) => console.error('[gcal]', e.message));
 
 module.exports = {
-  usuarioHabilitado, adminHabilitado, enlaceCalendar, urlAutorizacion, vincular, vinculado, desvincular,
+  usuarioHabilitado, adminHabilitado, enlaceCalendar, direccion, urlAutorizacion, vincular, vinculado, desvincular,
   crearEventoCliente, sincronizarAdmin, sincronizarDia, eliminarEventos, alConfirmar, alCancelar,
   cifrar, descifrar, redirectUri, _inyectar,
 };

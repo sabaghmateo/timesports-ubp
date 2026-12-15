@@ -446,3 +446,6 @@ table.g th.g2 b { font-size:.95rem; color:#fff; }
 .res-plazo.urgente { background:rgba(220,53,69,.12); border-color:rgba(220,53,69,.45); }
 .res-plazo.vencido { background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.2); color:rgba(255,255,255,.65); }
 .res-plazo .cuenta { font-variant-numeric:tabular-nums; color:#fbbf24; }
+
+.dir-form { display: flex; gap: .6rem; flex-wrap: wrap; }
+.dir-form .form-control { flex: 1 1 18rem; }
