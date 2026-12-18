@@ -26,7 +26,10 @@ function driverPg(url) {
   u.searchParams.delete('sslmode');
   const local = ['localhost', '127.0.0.1', '::1'].includes(u.hostname);
   const ssl = process.env.DATABASE_SSL === 'false' || local ? false : { rejectUnauthorized: false };
-  const pool = new Pool({ connectionString: u.toString(), ssl, max: Number(process.env.DB_POOL_MAX) || 5, idleTimeoutMillis: 30000 });
+  const pool = new Pool({ connectionString: u.toString(), ssl, max: Number(process.env.DB_POOL_MAX) || 5, idleTimeoutMillis: 30000,
+    // Sin estos límites una conexión o consulta colgada deja el arranque (y las peticiones) esperando para siempre.
+    connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || 15000,
+    statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 60000 });
   pool.on('error', (e) => console.error('[db] error en conexión inactiva:', e.message));
   return {
     nombre: 'PostgreSQL (DATABASE_URL)',
